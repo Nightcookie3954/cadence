@@ -31,13 +31,14 @@ import java.util.Locale;
 /**
  * "No time left" mode for Cadence Focus sessions.
  *
- * Adapted from Unplug's native enforcement (Nightcookie3954/Unplug →
- * android/app/src/main/kotlin/com/egbytest/unplug/UsageAccessibilityService.kt),
- * which is licensed GPL-3.0. Instead of waiting for a daily usage limit to run
- * out, this service reads the active strict Focus session: while one is
- * running, every app on Unplug's blocked list is sent home and covered by an
- * unclosable "No time left" lock screen overlay. When the session's end time
- * is reached (or its record disappears), blocking stops automatically.
+ * Adapted from Unplug by WhatTFF (https://github.com/WhatTFF/Unplug),
+ * android/app/src/main/kotlin/com/egbytest/unplug/UsageAccessibilityService.kt,
+ * which is licensed GPL-3.0. Modified for Cadence on 2026-12-17: instead of
+ * waiting for a daily usage limit to run out, this service reads the active
+ * strict Focus session: while one is running, every app on Unplug's blocked
+ * list is sent home and covered by an unclosable "No time left" lock screen
+ * overlay. When the session's end time is reached (or its record disappears),
+ * blocking stops automatically. Cadence is licensed GPL-3.0.
  *
  * No screen content is read, stored or transmitted. The service only looks at
  * which package is in the foreground.

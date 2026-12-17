@@ -110,7 +110,8 @@ export function SettingsSheet({ onClose }: Props) {
         <p className="about">
           <strong>Cadence 0.4.0</strong> · local-only. No account, no server, no tracking. Your items, photos
           and sessions live on this device — export a backup before switching phones or clearing app data.
-          Focus blocking is adapted from Unplug (Nightcookie3954/Unplug, GPL-3.0).
+          Focus blocking uses code adapted from Unplug by WhatTFF
+          (https://github.com/WhatTFF/Unplug), licensed GPL-3.0. Cadence is licensed GPL-3.0.
         </p>
       </div>
     </div>

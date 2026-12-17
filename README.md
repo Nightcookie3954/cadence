@@ -67,7 +67,7 @@ Settings (gear on Today) holds reminders, notification & exact-alarm permissions
 
 ### How Unplug’s “no time left” works
 
-Unplug (`Nightcookie3954/Unplug`, a Flutter app, GPL-3.0) enforces daily app limits entirely in native Kotlin:
+Unplug ([`WhatTFF/Unplug`](https://github.com/WhatTFF/Unplug), a Flutter app, GPL-3.0) enforces daily app limits entirely in native Kotlin:
 
 1. An **AccessibilityService** watches which app comes to the foreground and reads Unplug’s app groups from local storage.
 2. When a group’s daily limit is used up (or its limit is `0`), it presses **Back**, then draws an **unclosable full-screen system overlay** (`TYPE_ACCESSIBILITY_OVERLAY`) saying *Time Exhausted*, and finally opens its Flutter lock screen where you must wait or write to earn bonus time.
@@ -217,7 +217,7 @@ android/app/src/main/java/com/nightcookie3954/cadence/
   FocusTimerService.java          foreground service with live countdown notification
   FocusAlarmReceiver.java         exact completion backup for Doze
   FocusBootReceiver.java          BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED restore (never creates sessions)
-  NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug (GPL-3.0)
+  NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug by WhatTFF (GPL-3.0)
 android/app/src/test/java/com/nightcookie3954/cadence/FocusLifecycleTest.java
                                   Robolectric tests: erase, pending queue, boot restore, idempotent ack
 android/app/src/main/res/xml/accessibility_service_config.xml
@@ -236,4 +236,11 @@ scripts/test-android.sh           native JVM tests via Gradle (npm run test:andr
 
 ## License & attribution
 
-Cadence is distributed under the **GNU General Public License v3.0** (see `LICENSE`). The Focus “No time left” blocker adapts the enforcement approach and parts of the overlay/accessibility design from **Unplug** by WhatTFF and Nightcookie3954 (`https://github.com/Nightcookie3954/Unplug`), which is GPL-3.0; Cadence is not Unplug and uses its own name, icon and UI.
+Cadence is distributed under the **GNU General Public License v3.0** (see `LICENSE`), the same license as Unplug.
+
+The Focus “No time left” app-blocking feature uses code adapted from **Unplug** by WhatTFF (`https://github.com/WhatTFF/Unplug`), which is licensed under GPL-3.0:
+
+- `android/app/src/main/java/com/nightcookie3954/cadence/NoTimeLeftAccessibilityService.java` adapts the overlay/accessibility enforcement from Unplug’s `android/app/src/main/kotlin/com/egbytest/unplug/UsageAccessibilityService.kt`.
+- `src/lib/unplugBlocklist.ts` and the fallback list in `android/app/src/main/java/com/nightcookie3954/cadence/FocusSessionStore.java` copy Unplug’s default blocked apps from `lib/services/storage_service.dart`.
+
+These files were modified for Cadence on 17 December 2026. Cadence is not Unplug and uses its own name, icon and UI.

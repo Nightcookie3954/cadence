@@ -1,6 +1,8 @@
 /**
  * The apps Unplug blocks by default (its four default app groups).
- * Source: Nightcookie3954/Unplug → lib/services/storage_service.dart `_defaultGroups()`.
+ * Source: Unplug by WhatTFF (https://github.com/WhatTFF/Unplug) →
+ * lib/services/storage_service.dart `_defaultGroups()`. GPL-3.0.
+ * Copied and adapted for Cadence on 2026-12-17. Cadence is licensed GPL-3.0.
  * Same package names, so "No time left" mode locks exactly those apps.
  *
  * Unplug's optional in-app tab blockers (Reels, Shorts, Spotlight, …) ship

@@ -24,9 +24,11 @@ final class FocusSessionStore {
     private static final String KEY_BLOCKED = "blocked_packages";
 
     /**
-     * Fallback copy of Unplug's default blocked apps (Nightcookie3954/Unplug,
-     * lib/services/storage_service.dart → _defaultGroups). The web layer pushes
-     * the same list on startup; this makes blocking work even before that.
+     * Fallback copy of Unplug's default blocked apps (Unplug by WhatTFF,
+     * https://github.com/WhatTFF/Unplug, lib/services/storage_service.dart →
+     * _defaultGroups, GPL-3.0). Copied for Cadence on 2026-12-17. The web
+     * layer pushes the same list on startup; this makes blocking work even
+     * before that. Cadence is licensed GPL-3.0.
      */
     static final String[] DEFAULT_BLOCKED_PACKAGES = new String[] {
         // Social Media
