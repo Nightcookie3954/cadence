@@ -3,15 +3,12 @@ import type { Subject } from '../types';
 import { useApp } from '../store/AppStore';
 import { newId } from '../lib/ids';
 import {
-  addDays,
   diffDays,
   formatClock,
   formatMinutes,
   formatShort,
-  startOfWeek,
   toDateStr,
   todayStr,
-  weekdayInitial,
 } from '../lib/dates';
 import {
   clearWebFocusSession,
@@ -401,40 +398,6 @@ export function FocusView({ onOpenSettings }: Props) {
     };
   }, [subjectSheet]);
 
-  // --- stats ------------------------------------------------------------------
-  const stats = useMemo(() => {
-    const byDay = new Map<string, number>();
-    const weekStart = startOfWeek(today);
-    const bySubject = new Map<string, { id: string; name: string; color: string; minutes: number }>();
-    let weekTotal = 0;
-    let weekSessions = 0;
-
-    for (const s of sessions) {
-      const day = toDateStr(new Date(s.startedAt));
-      byDay.set(day, (byDay.get(day) ?? 0) + s.minutes);
-      if (day >= weekStart && day <= today) {
-        weekTotal += s.minutes;
-        weekSessions += 1;
-        const subject = subjects.find((sub) => sub.id === s.subjectId);
-        const entry = bySubject.get(s.subjectId) ?? {
-          id: s.subjectId,
-          name: subject?.name ?? s.subjectName,
-          color: subject?.color ?? FALLBACK_COLOR,
-          minutes: 0,
-        };
-        entry.minutes += s.minutes;
-        bySubject.set(s.subjectId, entry);
-      }
-    }
-
-    const last7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-    const chart = last7.map((day) => ({ day, minutes: byDay.get(day) ?? 0 }));
-    const maxDay = Math.max(1, ...chart.map((c) => c.minutes));
-    const breakdown = [...bySubject.values()].sort((a, b) => b.minutes - a.minutes);
-    const maxSubject = Math.max(1, ...breakdown.map((b) => b.minutes));
-    return { weekTotal, weekSessions, chart, maxDay, breakdown, maxSubject };
-  }, [sessions, subjects, today]);
-
   const todayTotal = useMemo(
     () =>
       sessions
@@ -667,91 +630,34 @@ export function FocusView({ onOpenSettings }: Props) {
       )}
 
       {sessions.length > 0 ? (
-        <>
-          <section className="section">
-            <div className="section-head">
-              <h2 className="section-title">Your rhythm</h2>
-              <span className="section-note">
-                {formatMinutes(stats.weekTotal)} this week · {stats.weekSessions}{' '}
-                {stats.weekSessions === 1 ? 'session' : 'sessions'}
-              </span>
-            </div>
-            <div className="card stats-card">
-              <div className="bars" role="img" aria-label="Focus minutes over the last 7 days">
-                {stats.chart.map(({ day, minutes }) => {
-                  const heightPct = minutes > 0 ? Math.max(8, Math.round((minutes / stats.maxDay) * 100)) : 0;
-                  const isToday = day === today;
-                  return (
-                    <div className="bar-col" key={day}>
-                      <span className="bar-value">{minutes > 0 ? minutes : ''}</span>
-                      <div className="bar-track">
-                        <div
-                          className={`bar${isToday ? ' today' : ''}`}
-                          style={{ height: `${heightPct}%` }}
-                          title={`${formatShort(day)}: ${formatMinutes(minutes)}`}
-                        />
-                      </div>
-                      <span className={`bar-label${isToday ? ' today' : ''}`}>
-                        {isToday ? 'Today' : weekdayInitial(day)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              {stats.breakdown.length > 0 ? (
-                <div className="breakdown">
-                  {stats.breakdown.map((b) => (
-                    <div className="bd-row" key={b.id}>
-                      <span className="dot" style={{ background: b.color }} />
-                      <span className="bd-name">{b.name}</span>
-                      <div className="bd-track">
-                        <div
-                          className="bd-fill"
-                          style={{
-                            width: `${Math.max(6, (b.minutes / stats.maxSubject) * 100)}%`,
-                            background: b.color,
-                          }}
-                        />
-                      </div>
-                      <span className="bd-val">{formatMinutes(b.minutes)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="stats-empty">No sessions yet this week — the week is still young.</p>
-              )}
-            </div>
-          </section>
-
-          <section className="section">
-            <div className="section-head">
-              <h2 className="section-title">Recent sessions</h2>
-            </div>
-            <div className="list">
-              {recent.map((s) => {
-                const color = subjects.find((sub) => sub.id === s.subjectId)?.color ?? FALLBACK_COLOR;
-                return (
-                  <article className="session-row" key={s.id}>
-                    <span className="dot dot-lg" style={{ background: color }} />
-                    <div className="session-main">
-                      <span className="session-name">{s.subjectName}</span>
-                      <span className="session-when">{sessionDateLabel(s)}</span>
-                    </div>
-                    <span className="session-min">{formatMinutes(s.minutes)}</span>
-                    <button
-                      type="button"
-                      className="icon-btn icon-btn-small icon-btn-quiet"
-                      aria-label={`Delete ${s.subjectName} session from ${sessionDateLabel(s)}`}
-                      onClick={() => dispatch({ type: 'deleteSession', id: s.id })}
-                    >
-                      <Icon name="close" size={15} />
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        </>
+        <section className="section">
+          <div className="section-head">
+            <h2 className="section-title">Recent sessions</h2>
+          </div>
+          <div className="list">
+            {recent.map((s) => {
+              const color = subjects.find((sub) => sub.id === s.subjectId)?.color ?? FALLBACK_COLOR;
+              return (
+                <article className="session-row" key={s.id}>
+                  <span className="dot dot-lg" style={{ background: color }} />
+                  <div className="session-main">
+                    <span className="session-name">{s.subjectName}</span>
+                    <span className="session-when">{sessionDateLabel(s)}</span>
+                  </div>
+                  <span className="session-min">{formatMinutes(s.minutes)}</span>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-small icon-btn-quiet"
+                    aria-label={`Delete ${s.subjectName} session from ${sessionDateLabel(s)}`}
+                    onClick={() => dispatch({ type: 'deleteSession', id: s.id })}
+                  >
+                    <Icon name="close" size={15} />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       ) : null}
 
       {subjectSheet !== null ? (
