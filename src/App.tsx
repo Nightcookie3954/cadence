@@ -4,7 +4,7 @@ import { AppProvider, useApp } from './store/AppStore';
 import { AchievementToast } from './components/AchievementToast';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
-import { FocusView } from './components/FocusView';
+import { FocusView } from './components/focus/FocusView';
 import { DeadlinesView } from './components/DeadlinesView';
 import { RecurringView } from './components/RecurringView';
 import { StatsView } from './components/StatsView';

@@ -5,6 +5,12 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.3.0
+
+- **New Stats tab:** daily and weekly streaks (current + best), overall focus totals, last-7-days chart, current-week subject breakdown, and per-subject totals, session counts, this-week minutes and best day.
+- **Achievements:** 14 badges with progress bars, grayed-out locked state, unlock toasts, and unlock timestamps stored locally with your data. Earning a badge is based on completed focus sessions; streaks are derived from session history so they stay accurate across reloads and backups.
+- **Cleaner Focus view:** split into smaller components (`components/focus/`) with session lifecycle in `hooks/useFocusSession.ts`; the weekly chart now lives in Stats and Focus keeps the timer and recent sessions.
+
 ### What's new in v0.2.3
 
 - **Android hardening:** `allowBackup` is off (with Android 12+ data-extraction rules disabling cloud backup and device-to-device transfer), the boot receiver is no longer exported, and the unused `INTERNET` permission is gone.
@@ -32,6 +38,7 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 | **Focus** | Strict study timer per subject (15 / 25 / 50 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Weekly bar chart, per-subject breakdown, recent sessions. |
 | **Deadlines** | One-off dated items grouped as Overdue / Today / Tomorrow / Next 7 days / Later, with Completed history. |
 | **Recurring** | Routines that roll to their next date when ticked off (daily / weekly / monthly / yearly, with intervals). |
+| **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, and 14 achievement badges with progress. |
 
 Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
 
@@ -109,10 +116,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.2.3.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.2.3.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.2.3.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.2.3.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.2.3.apk`.
+1. Get `cadence-0.3.0.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.3.0.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.3.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.3.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.3.0.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
@@ -164,7 +171,17 @@ Nothing is sent anywhere; the web bundle is local and fonts are bundled. The app
 
 ```
 src/                              React + TypeScript web layer (shared by PWA and Android)
-  components/FocusView.tsx        strict timer, stats, subject management, native bridge calls
+  components/focus/FocusView.tsx  Focus container: header, subject actions, composition
+  components/focus/FocusTimer.tsx timer card, ring, subject/length pickers
+  components/focus/SubjectManager.tsx  new/manage subjects bottom sheet
+  components/focus/FocusBlockingStatus.tsx  strict-mode + app-blocking status
+  components/focus/FocusStats.tsx recent session history
+  components/StatsView.tsx        stats dashboard: overview, chart, subjects, streaks
+  components/AchievementsShelf.tsx  achievement badge grid
+  components/AchievementToast.tsx unlock toast
+  hooks/useFocusSession.ts        strict focus lifecycle: restore, tick, finish, native sync
+  lib/achievements.ts             14 badge definitions, progress, streaks
+  lib/statistics.ts               overall, per-subject and 7-day statistics
   components/ItemModal.tsx        deadline / routine editor incl. custom reminders
   components/SettingsSheet.tsx    reminders, exact alarms, permissions, backup, erase
   hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts

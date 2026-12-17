@@ -16,6 +16,7 @@ import {
   getSubjectStats,
   getWeekSubjectBreakdown,
 } from '../lib/statistics';
+import { AchievementsShelf } from './AchievementsShelf';
 
 function plural(n: number, unit: string): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
@@ -47,7 +48,6 @@ export function StatsView() {
     const day = toDateStr(new Date(s.startedAt));
     return day >= weekStart && day <= weekEnd;
   }).length;
-  const unlockedCount = achievements.filter((a) => a.unlockedAt).length;
   const hasSessions = overall.totalSessions > 0;
 
   return (
@@ -241,55 +241,7 @@ export function StatsView() {
         </p>
       </section>
 
-      <section className="section" aria-labelledby="achievements-title">
-        <div className="section-head">
-          <h2 className="section-title" id="achievements-title">
-            Achievements
-          </h2>
-          <span className="section-note">
-            {unlockedCount} of {achievements.length} unlocked
-          </span>
-        </div>
-        {achievements.length > 0 ? (
-          <ul className="achievements-grid">
-            {achievements.map((ach) => {
-              const unlocked = Boolean(ach.unlockedAt);
-              return (
-                <li
-                  key={ach.id}
-                  className={`achievement-badge${unlocked ? ' unlocked' : ' locked'}`}
-                >
-                  <span className="badge-icon" aria-hidden="true">
-                    {ach.icon}
-                  </span>
-                  <span className="badge-name">{ach.name}</span>
-                  <span className="badge-desc">{ach.description}</span>
-                  {unlocked ? (
-                    <span className="badge-state">Unlocked</span>
-                  ) : (
-                    <span className="badge-progress">
-                      <span className="badge-progress-track">
-                        <span
-                          className="badge-progress-fill"
-                          style={{ width: `${ach.progress}%` }}
-                          role="progressbar"
-                          aria-label={`${ach.name} progress`}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={ach.progress}
-                        />
-                      </span>
-                      <span className="badge-progress-label">{ach.progress}%</span>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="stats-empty">Complete a focus session to start earning achievements.</p>
-        )}
-      </section>
+      <AchievementsShelf achievements={achievements} />
     </div>
   );
 }
