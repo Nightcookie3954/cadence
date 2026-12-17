@@ -1,11 +1,16 @@
 import type { Subject } from '../../types';
 import { formatClock } from '../../lib/dates';
+import {
+  MAX_FOCUS_MINUTES,
+  MIN_FOCUS_MINUTES,
+  PRESET_DURATIONS,
+  formatEndTime,
+} from '../../lib/focusDuration';
 import type { FocusSession } from '../../lib/focusSession';
 import type { NativeBlockingStatus } from '../../lib/cadenceNative';
 import { Icon } from '../Icons';
 import { FocusBlockingStatus } from './FocusBlockingStatus';
 
-const DURATIONS = [15, 25, 50];
 const RING_R = 104;
 const RING_C = 2 * Math.PI * RING_R;
 
@@ -15,6 +20,11 @@ interface Props {
   onSelectSubject: (id: string) => void;
   durationMin: number;
   onSelectDuration: (minutes: number) => void;
+  customMode: boolean;
+  customInput: string;
+  customError: string | null;
+  onSelectCustom: () => void;
+  onChangeCustom: (value: string) => void;
   session: FocusSession | null;
   totalMs: number;
   remainingMs: number;
@@ -38,6 +48,11 @@ export function FocusTimer({
   onSelectSubject,
   durationMin,
   onSelectDuration,
+  customMode,
+  customInput,
+  customError,
+  onSelectCustom,
+  onChangeCustom,
   session,
   totalMs,
   remainingMs,
@@ -88,20 +103,58 @@ export function FocusTimer({
             </div>
           </div>
 
-          <div className="focus-step focus-step-row">
-            <span className="field-label">Length</span>
-            <div className="segmented duration-seg" role="group" aria-label="Session length">
-              {DURATIONS.map((d) => (
+          <div className="focus-step">
+            <div className="focus-step-row">
+              <span className="field-label">Length</span>
+              <div className="segmented duration-seg" role="group" aria-label="Session length">
+                {PRESET_DURATIONS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={!customMode && durationMin === d ? 'active' : ''}
+                    aria-pressed={!customMode && durationMin === d}
+                    onClick={() => onSelectDuration(d)}
+                  >
+                    {d} min
+                  </button>
+                ))}
                 <button
-                  key={d}
                   type="button"
-                  className={durationMin === d ? 'active' : ''}
-                  onClick={() => onSelectDuration(d)}
+                  className={customMode ? 'active' : ''}
+                  aria-pressed={customMode}
+                  onClick={onSelectCustom}
                 >
-                  {d} min
+                  Custom
                 </button>
-              ))}
+              </div>
             </div>
+            {customMode ? (
+              <div className="custom-duration">
+                <label className="field-label" htmlFor="custom-duration-minutes">
+                  Minutes ({MIN_FOCUS_MINUTES}–{MAX_FOCUS_MINUTES})
+                </label>
+                <input
+                  id="custom-duration-minutes"
+                  className="input custom-duration-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_FOCUS_MINUTES}
+                  max={MAX_FOCUS_MINUTES}
+                  step={1}
+                  value={customInput}
+                  aria-invalid={customError ? true : undefined}
+                  aria-describedby={customError ? 'custom-duration-error' : undefined}
+                  onChange={(e) => onChangeCustom(e.target.value)}
+                />
+                {customError ? (
+                  <p className="field-error" id="custom-duration-error" role="alert">
+                    {customError}
+                  </p>
+                ) : (
+                  <p className="field-hint">Strict sessions can’t be stopped early, so pick wisely.</p>
+                )}
+              </div>
+            ) : null}
           </div>
         </>
       ) : null}
@@ -151,11 +204,14 @@ export function FocusTimer({
             type="button"
             className="btn btn-focus btn-lg"
             onClick={onStart}
-            disabled={starting}
+            disabled={starting || customError !== null}
           >
             <Icon name="play" size={18} />
             {starting ? 'Starting…' : `Start ${durationMin}-minute focus`}
           </button>
+          {customError === null ? (
+            <p className="timer-end-hint">Ends at {formatEndTime(Date.now(), durationMin)}</p>
+          ) : null}
         </div>
       )}
       {startError ? (

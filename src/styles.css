@@ -2104,6 +2104,25 @@ select {
   }
 }
 
+.custom-duration {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-duration-input {
+  max-width: 150px;
+}
+
+.timer-end-hint {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-faint);
+}
+
 /* ==========================================================================
    Stats, streaks & achievements
    ========================================================================== */

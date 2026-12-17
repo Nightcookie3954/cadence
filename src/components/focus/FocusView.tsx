@@ -3,6 +3,11 @@ import type { Subject } from '../../types';
 import { useApp } from '../../store/AppStore';
 import { newId } from '../../lib/ids';
 import { formatMinutes, toDateStr, todayStr } from '../../lib/dates';
+import {
+  MAX_FOCUS_MINUTES,
+  MIN_FOCUS_MINUTES,
+  parseCustomDuration,
+} from '../../lib/focusDuration';
 import { isNativePlatform } from '../../lib/cadenceNative';
 import { useFocusSession } from '../../hooks/useFocusSession';
 import { EmptyState } from '../EmptyState';
@@ -24,10 +29,35 @@ export function FocusView({ onOpenSettings }: Props) {
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [durationMin, setDurationMin] = useState(25);
+  const [customMode, setCustomMode] = useState(false);
+  const [customInput, setCustomInput] = useState('30');
   const [subjectSheet, setSubjectSheet] = useState<'new' | 'manage' | null>(null);
 
   const selectedSubject: Subject | null =
     subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
+
+  const customMinutes = parseCustomDuration(customInput);
+  const customError =
+    customMode && customMinutes === null
+      ? `Enter a whole number from ${MIN_FOCUS_MINUTES} to ${MAX_FOCUS_MINUTES}.`
+      : null;
+
+  const selectDuration = (minutes: number) => {
+    setCustomMode(false);
+    setDurationMin(minutes);
+  };
+
+  const selectCustom = () => {
+    setCustomMode(true);
+    const parsed = parseCustomDuration(customInput);
+    if (parsed !== null) setDurationMin(parsed);
+  };
+
+  const changeCustom = (value: string) => {
+    setCustomInput(value);
+    const parsed = parseCustomDuration(value);
+    if (parsed !== null) setDurationMin(parsed);
+  };
 
   const {
     session,
@@ -158,7 +188,12 @@ export function FocusView({ onOpenSettings }: Props) {
           selectedSubject={selectedSubject}
           onSelectSubject={setSelectedSubjectId}
           durationMin={durationMin}
-          onSelectDuration={setDurationMin}
+          onSelectDuration={selectDuration}
+          customMode={customMode}
+          customInput={customInput}
+          customError={customError}
+          onSelectCustom={selectCustom}
+          onChangeCustom={changeCustom}
           session={session}
           totalMs={totalMs}
           remainingMs={remainingMs}
@@ -166,7 +201,9 @@ export function FocusView({ onOpenSettings }: Props) {
           accent={accent}
           starting={starting}
           startError={startError}
-          onStart={() => void startTimer()}
+          onStart={() => {
+            if (customError === null) void startTimer();
+          }}
           onOpenNewSubject={() => setSubjectSheet('new')}
           onOpenManageSubjects={() => setSubjectSheet('manage')}
           isNative={isNative}
