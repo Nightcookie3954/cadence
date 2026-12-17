@@ -10,6 +10,7 @@ import { ItemModal } from './components/ItemModal';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Icon } from './components/Icons';
 import { useReminderEngine } from './hooks/useReminderEngine';
+import { useNativeFocusCompletion } from './hooks/useNativeFocusCompletion';
 
 interface ModalState {
   item: Item | null;
@@ -21,6 +22,9 @@ function CadenceApp() {
   const [modal, setModal] = useState<ModalState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { reminders, dismiss } = useReminderEngine();
+  // Logs Focus sessions that finished natively while Cadence was backgrounded
+  // or showing another tab (no-op in the browser build).
+  useNativeFocusCompletion();
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
