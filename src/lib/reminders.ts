@@ -1,5 +1,6 @@
-import type { Item } from '../types';
-import { dueTimestamp } from './dates';
+import type { CalendarEvent, EventReminder, Item } from '../types';
+import { diffDays, dueTimestamp, formatFriendly, pad2, toDateStr } from './dates';
+import { eventReminderNotificationBody, expandEventOccurrences } from './calendarEvents';
 
 export interface ReminderOffset {
   label: string;
@@ -53,10 +54,89 @@ export function reminderKey(item: Item): string {
   return `${item.id}|${item.dueDate}|${item.reminderOffsetMinutes ?? 'none'}`;
 }
 
+export type ReminderUnit = 'minutes' | 'hours' | 'days';
+
+export const REMINDER_UNIT_MINUTES: Record<ReminderUnit, number> = {
+  minutes: 1,
+  hours: 60,
+  days: 1440,
+};
+
+export function reminderMinutesFromInput(
+  amountText: string,
+  unit: ReminderUnit,
+): { ok: true; minutes: number } | { ok: false; error: string } {
+  const trimmed = amountText.trim();
+  if (trimmed === '') {
+    return { ok: false, error: 'Enter a whole number for the reminder.' };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false, error: 'Reminder amount must be a whole number.' };
+  }
+  const amount = Number(trimmed);
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    return { ok: false, error: 'Reminder amount must be a whole number.' };
+  }
+  const minutes = amount * REMINDER_UNIT_MINUTES[unit];
+  if (minutes > MAX_REMINDER_OFFSET_MINUTES) {
+    return {
+      ok: false,
+      error: `Reminders can be at most ${MAX_REMINDER_OFFSET_MINUTES / 1440} days before.`,
+    };
+  }
+  return { ok: true, minutes };
+}
+
 export interface DueReminder {
   key: string;
+  /**
+   * Legacy item shape for item reminders; for calendar events this is a
+   * read-only adapter so older consumers keep working.
+   */
   item: Item;
+  event?: CalendarEvent;
+  title: string;
+  body: string;
   at: number;
+}
+
+export function eventReminderKey(
+  eventId: string,
+  occurrenceStartIso: string,
+  reminder: EventReminder,
+): string {
+  return `event|${eventId}|${occurrenceStartIso}|${reminder.id}|${reminder.minutesBefore}`;
+}
+
+/** In-app reminder toast copy for legacy deadlines/routines. */
+export function itemReminderBody(item: Item, today: string = toDateStr(new Date())): string {
+  const delta = diffDays(item.dueDate, today);
+  const time = item.dueTime ? ` at ${item.dueTime}` : '';
+  if (delta < 0) {
+    const ago = delta === -1 ? 'yesterday' : `${Math.abs(delta)} days ago`;
+    return `Overdue — was due ${ago}${time}.`;
+  }
+  if (delta === 0) return `Due today${time}.`;
+  return `Due ${formatFriendly(item.dueDate, today).toLowerCase()}${time}.`;
+}
+
+function eventAsItem(event: CalendarEvent, occurrenceStartMs: number): Item {
+  const d = new Date(occurrenceStartMs);
+  return {
+    id: event.id,
+    kind: 'deadline',
+    title: event.title,
+    notes: event.description,
+    dueDate: toDateStr(d),
+    dueTime: event.allDay ? null : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+    recurrence: null,
+    reminderOffsetMinutes: null,
+    reminderTime: null,
+    hasPhoto: false,
+    createdAt: event.createdAt,
+    updatedAt: event.updatedAt,
+    completedAt: null,
+  };
 }
 
 /** How long after its scheduled moment a missed reminder may still be delivered. */
@@ -66,11 +146,15 @@ export const REMINDER_GRACE_MS = 24 * 60 * 60 * 1000;
  * Reminders whose time has come since they were last fired. Used by the web
  * build (where no native scheduler exists); the Android build schedules real
  * notifications instead via buildReminderPlan().
+ *
+ * Pass `events` to include calendar events. Every reminder row on an event has
+ * its own key, and recurring occurrences get distinct keys per occurrence.
  */
 export function collectDueReminders(
   items: Item[],
   fired: Record<string, number>,
   now: number,
+  events: CalendarEvent[] = [],
 ): DueReminder[] {
   const due: DueReminder[] = [];
   for (const item of items) {
@@ -79,10 +163,44 @@ export function collectDueReminders(
     const key = reminderKey(item);
     if (fired[key] != null) continue;
     if (now >= at && now <= at + REMINDER_GRACE_MS) {
-      due.push({ key, item, at });
+      due.push({
+        key,
+        item,
+        title: item.title.trim() || 'Reminder',
+        body: itemReminderBody(item, toDateStr(new Date(now))),
+        at,
+      });
     }
   }
-  return due.sort((a, b) => a.at - b.at);
+
+  for (const event of events) {
+    if (event.reminders.length === 0) continue;
+    const maxOffsetMs = Math.max(...event.reminders.map((r) => r.minutesBefore)) * 60_000;
+    const occurrences = expandEventOccurrences(
+      [event],
+      now - REMINDER_GRACE_MS,
+      now + maxOffsetMs,
+    );
+    for (const occ of occurrences) {
+      const occStartIso = new Date(occ.start).toISOString();
+      for (const reminder of event.reminders) {
+        const at = occ.start - reminder.minutesBefore * 60_000;
+        if (now < at || now > at + REMINDER_GRACE_MS) continue;
+        const key = eventReminderKey(event.id, occStartIso, reminder);
+        if (fired[key] != null) continue;
+        due.push({
+          key,
+          item: eventAsItem(event, occ.start),
+          event,
+          title: event.title.trim() || 'Event',
+          body: eventReminderNotificationBody(occ.start, event.allDay, at),
+          at,
+        });
+      }
+    }
+  }
+
+  return due.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
 }
 
 /** Keeps the fired-reminders map from growing forever. */

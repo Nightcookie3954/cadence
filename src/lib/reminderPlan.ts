@@ -1,6 +1,11 @@
-import type { Item, ItemKind } from '../types';
+import type { CalendarEvent, Item, ItemKind } from '../types';
 import { advanceOnce } from './recurrence';
 import { addDays, diffDays, dueTimestamp, formatFriendly, toDateStr } from './dates';
+import {
+  eventReminderNotificationBody,
+  expandEventOccurrences,
+} from './calendarEvents';
+import { eventReminderKey } from './reminders';
 
 /** Reminder notifications get ids in this range so they never clash with others. */
 export const REMINDER_NOTIFICATION_BASE_ID = 710_000;
@@ -15,10 +20,11 @@ const MIN_LEAD_MS = 2000;
 export interface PlannedReminder {
   /** Stable numeric id for Android's alarm/notification store. */
   id: number;
-  /** Same key format as reminderKey(): item|dueDate|offset. */
+  /** Same key format as reminderKey(): item|dueDate|offset, or event|id|startIso|reminderId|offset. */
   key: string;
+  /** Item id, or calendar event id for event reminders. */
   itemId: string;
-  kind: ItemKind;
+  kind: ItemKind | 'event';
   title: string;
   body: string;
   /** Epoch milliseconds when the notification should fire. */
@@ -30,6 +36,8 @@ export interface PlannedReminder {
 export interface ReminderPlanOptions {
   horizonDays?: number;
   maxNotifications?: number;
+  /** Calendar events whose reminder rows should also be scheduled. */
+  events?: CalendarEvent[];
 }
 
 /**
@@ -119,6 +127,56 @@ export function buildReminderPlan(
       const next = advanceOnce(occurrence, rec);
       if (next <= occurrence) break; // defensive: never loop forever on bad data
       occurrence = next;
+    }
+  }
+
+  for (const event of opts.events ?? []) {
+    if (event.reminders.length === 0) continue;
+    const title = event.title.trim() || 'Event';
+    const maxOffsetMs = Math.max(...event.reminders.map((r) => r.minutesBefore)) * 60_000;
+
+    if (!event.recurrence) {
+      const startMs = Date.parse(event.start);
+      if (Number.isNaN(startMs)) continue;
+      for (const reminder of event.reminders) {
+        const at = startMs - reminder.minutesBefore * 60_000;
+        if (at < minAt) continue;
+        raw.push({
+          key: eventReminderKey(event.id, new Date(startMs).toISOString(), reminder),
+          itemId: event.id,
+          kind: 'event',
+          title,
+          body: eventReminderNotificationBody(startMs, event.allDay, at),
+          at,
+          dueDate: toDateStr(new Date(startMs)),
+        });
+      }
+      continue;
+    }
+
+    // Recurring events follow the same 90-day horizon as routines. Occurrences
+    // whose start is before `minAt` can never have a future reminder because
+    // offsets are always "minutes before start".
+    const occurrences = expandEventOccurrences(
+      [event],
+      minAt,
+      windowEnd + maxOffsetMs,
+    );
+    for (const occ of occurrences) {
+      const occStartIso = new Date(occ.start).toISOString();
+      for (const reminder of event.reminders) {
+        const at = occ.start - reminder.minutesBefore * 60_000;
+        if (at < minAt || at >= windowEnd) continue;
+        raw.push({
+          key: eventReminderKey(event.id, occStartIso, reminder),
+          itemId: event.id,
+          kind: 'event',
+          title,
+          body: eventReminderNotificationBody(occ.start, event.allDay, at),
+          at,
+          dueDate: toDateStr(new Date(occ.start)),
+        });
+      }
     }
   }
 

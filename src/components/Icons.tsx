@@ -24,7 +24,8 @@ export type IconName =
   | 'leaf'
   | 'note'
   | 'lock'
-  | 'chart';
+  | 'chart'
+  | 'search';
 
 interface IconProps {
   name: IconName;
@@ -152,6 +153,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
       <path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9" />
       <path d="M12 14.5v2.4" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
     </>
   ),
 };

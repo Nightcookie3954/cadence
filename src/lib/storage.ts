@@ -1,16 +1,23 @@
 import type {
   Achievement,
   AppData,
+  Calendar,
+  CalendarEvent,
+  EventReminder,
   Item,
-  Subject,
-  StudySession,
-  CompletionLog,
   Recurrence,
+  StudySession,
+  Subject,
+  CompletionLog,
 } from '../types';
 import { isDateStr, isValidTime } from './dates';
 import { defaultBlockedPackages, normalizeBlockedPackages } from './blocklist';
+import { defaultCalendars, isValidIsoDateTime } from './calendarEvents';
+import { MAX_REMINDER_OFFSET_MINUTES } from './reminders';
 
 export const STORAGE_KEY = 'cadence:v1';
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export function emptyData(): AppData {
   return {
@@ -22,6 +29,8 @@ export function emptyData(): AppData {
     firedReminders: {},
     settings: { notificationsEnabled: true, blockedPackages: defaultBlockedPackages() },
     achievements: {},
+    calendars: defaultCalendars(),
+    events: [],
   };
 }
 
@@ -110,6 +119,100 @@ function normalizeCompletion(raw: unknown): CompletionLog | null {
   };
 }
 
+function normalizeCalendar(raw: unknown): Calendar | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  if (typeof r.name !== 'string' || !r.name.trim()) return null;
+  const color =
+    typeof r.color === 'string' && HEX_COLOR.test(r.color.trim())
+      ? r.color.trim()
+      : '#2f6b5e';
+  const calendar: Calendar = {
+    id: r.id,
+    name: r.name.trim().slice(0, 60),
+    color,
+    visible: r.visible !== false,
+  };
+  if (typeof r.description === 'string' && r.description.trim()) {
+    calendar.description = r.description.trim().slice(0, 300);
+  }
+  return calendar;
+}
+
+function normalizeEventReminder(raw: unknown): EventReminder | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  const minutes = r.minutesBefore;
+  if (
+    typeof minutes !== 'number' ||
+    !Number.isInteger(minutes) ||
+    minutes < 0 ||
+    minutes > MAX_REMINDER_OFFSET_MINUTES
+  ) {
+    return null;
+  }
+  return { id: r.id, minutesBefore: minutes };
+}
+
+function normalizeRecurrence(raw: unknown): Recurrence | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const unit = r.unit;
+  if (unit !== 'day' && unit !== 'week' && unit !== 'month' && unit !== 'year') return null;
+  const interval = Math.min(999, Math.max(1, Math.floor(Number(r.interval) || 1)));
+  return { unit, interval };
+}
+
+function normalizeCalendarEvent(raw: unknown): CalendarEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  if (typeof r.title !== 'string' || !r.title.trim()) return null;
+  if (!isValidIsoDateTime(r.start) || !isValidIsoDateTime(r.end)) return null;
+  if (typeof r.calendarId !== 'string' || !r.calendarId.trim()) return null;
+
+  const startMs = Date.parse(r.start);
+  const endMs = Date.parse(r.end);
+  const start = r.start;
+  const end = endMs < startMs ? start : r.end;
+  const now = new Date().toISOString();
+
+  let color: string | null = null;
+  if (typeof r.color === 'string' && HEX_COLOR.test(r.color.trim())) color = r.color.trim();
+
+  const reminders: EventReminder[] = [];
+  const seenReminderIds = new Set<string>();
+  if (Array.isArray(r.reminders)) {
+    for (const rawReminder of r.reminders) {
+      const reminder = normalizeEventReminder(rawReminder);
+      if (!reminder || seenReminderIds.has(reminder.id)) continue;
+      seenReminderIds.add(reminder.id);
+      reminders.push(reminder);
+    }
+  }
+
+  const event: CalendarEvent = {
+    id: r.id,
+    title: r.title.trim().slice(0, 200),
+    description: str(r.description),
+    start,
+    end,
+    allDay: Boolean(r.allDay),
+    calendarId: r.calendarId,
+    color,
+    recurrence: normalizeRecurrence(r.recurrence),
+    reminders,
+    createdAt: str(r.createdAt, now),
+    updatedAt: str(r.updatedAt, now),
+  };
+  if (typeof r.location === 'string' && r.location.trim()) {
+    event.location = r.location.trim().slice(0, 200);
+  }
+  return event;
+}
+
 /** Coerces unknown input (stored data or an imported backup) into safe AppData. */
 export function sanitizeData(raw: unknown): AppData {
   if (!raw || typeof raw !== 'object') return emptyData();
@@ -124,6 +227,24 @@ export function sanitizeData(raw: unknown): AppData {
   const completions = Array.isArray(r.completions)
     ? r.completions.map(normalizeCompletion).filter((x): x is CompletionLog => x !== null)
     : [];
+  const calendarsRaw = Array.isArray(r.calendars)
+    ? r.calendars.map(normalizeCalendar).filter((x): x is Calendar => x !== null)
+    : [];
+  const seenCalendarIds = new Set<string>();
+  const calendars = calendarsRaw.filter((c) => {
+    if (seenCalendarIds.has(c.id)) return false;
+    seenCalendarIds.add(c.id);
+    return true;
+  });
+  const eventsRaw = Array.isArray(r.events)
+    ? r.events.map(normalizeCalendarEvent).filter((x): x is CalendarEvent => x !== null)
+    : [];
+  const seenEventIds = new Set<string>();
+  const events = eventsRaw.filter((e) => {
+    if (seenEventIds.has(e.id)) return false;
+    seenEventIds.add(e.id);
+    return true;
+  });
   const firedReminders: Record<string, number> = {};
   if (r.firedReminders && typeof r.firedReminders === 'object') {
     for (const [k, v] of Object.entries(r.firedReminders as Record<string, unknown>)) {
@@ -159,6 +280,8 @@ export function sanitizeData(raw: unknown): AppData {
       blockedPackages: normalizeBlockedPackages(settingsRaw.blockedPackages),
     },
     achievements,
+    calendars,
+    events,
   };
 }
 

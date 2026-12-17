@@ -13,6 +13,8 @@ import type {
   Achievement,
   AppData,
   AppSettings,
+  Calendar,
+  CalendarEvent,
   CompletionLog,
   Item,
   StudySession,
@@ -23,11 +25,18 @@ import { evaluateAchievements, newlyUnlocked } from '../lib/achievements';
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/recurrence';
 import { pruneFired } from '../lib/reminders';
+import { defaultCalendars } from '../lib/calendarEvents';
 
 export type AppAction =
   | { type: 'addItem'; item: Item }
   | { type: 'updateItem'; item: Item }
   | { type: 'deleteItem'; id: string }
+  | { type: 'addCalendar'; calendar: Calendar }
+  | { type: 'updateCalendar'; calendar: Calendar }
+  | { type: 'deleteCalendar'; id: string }
+  | { type: 'addEvent'; event: CalendarEvent }
+  | { type: 'updateEvent'; event: CalendarEvent }
+  | { type: 'deleteEvent'; id: string }
   | { type: 'toggleItem'; id: string; now: string; today: string }
   | { type: 'addSubject'; subject: Subject }
   | { type: 'renameSubject'; id: string; name: string }
@@ -50,6 +59,10 @@ function completionLog(item: Item, dueDate: string, completedAt: string): Comple
 }
 
 type ToggleAction = Extract<AppAction, { type: 'toggleItem' }>;
+
+function calendarList(state: AppData): Calendar[] {
+  return state.calendars && state.calendars.length > 0 ? state.calendars : defaultCalendars();
+}
 
 /** Ticks a deadline on/off or rolls a routine forward. Returns `state` unchanged for unknown ids. */
 function toggleItem(state: AppData, action: ToggleAction): AppData {
@@ -106,6 +119,81 @@ export function reducer(state: AppData, action: AppAction): AppData {
         items: state.items.filter((it) => it.id !== action.id),
         firedReminders: Object.fromEntries(
           Object.entries(state.firedReminders).filter(([k]) => !k.startsWith(`${action.id}|`)),
+        ),
+      };
+
+    case 'addCalendar':
+      return {
+        ...state,
+        calendars: [...calendarList(state), action.calendar],
+      };
+
+    case 'updateCalendar':
+      return {
+        ...state,
+        calendars: calendarList(state).map((c) =>
+          c.id === action.calendar.id ? action.calendar : c,
+        ),
+      };
+
+    case 'deleteCalendar': {
+      const calendars = calendarList(state).filter((c) => c.id !== action.id);
+      const removedEvents = new Set(
+        (state.events ?? []).filter((e) => e.calendarId === action.id).map((e) => e.id),
+      );
+      const events = (state.events ?? []).filter((e) => e.calendarId !== action.id);
+      if (removedEvents.size === 0) return { ...state, calendars, events };
+      return {
+        ...state,
+        calendars,
+        events,
+        firedReminders: Object.fromEntries(
+          Object.entries(state.firedReminders).filter(
+            ([k]) => ![...removedEvents].some((id) => k.startsWith(`event|${id}|`)),
+          ),
+        ),
+      };
+    }
+
+    case 'addEvent':
+      return {
+        ...state,
+        events: [...(state.events ?? []), action.event],
+      };
+
+    case 'updateEvent': {
+      const previous = (state.events ?? []).find((e) => e.id === action.event.id);
+      const timingChanged =
+        !previous ||
+        previous.start !== action.event.start ||
+        previous.end !== action.event.end ||
+        previous.allDay !== action.event.allDay ||
+        JSON.stringify(previous.recurrence) !== JSON.stringify(action.event.recurrence) ||
+        JSON.stringify(previous.reminders) !== JSON.stringify(action.event.reminders);
+      const firedReminders = timingChanged
+        ? Object.fromEntries(
+            Object.entries(state.firedReminders).filter(
+              ([k]) => !k.startsWith(`event|${action.event.id}|`),
+            ),
+          )
+        : state.firedReminders;
+      return {
+        ...state,
+        events: (state.events ?? []).map((e) =>
+          e.id === action.event.id ? action.event : e,
+        ),
+        firedReminders,
+      };
+    }
+
+    case 'deleteEvent':
+      return {
+        ...state,
+        events: (state.events ?? []).filter((e) => e.id !== action.id),
+        firedReminders: Object.fromEntries(
+          Object.entries(state.firedReminders).filter(
+            ([k]) => !k.startsWith(`event|${action.id}|`),
+          ),
         ),
       };
 
@@ -178,8 +266,11 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, dispatch] = useReducer(reducer, undefined, () => {
     const loaded = loadData();
+    // Older installs have no calendars yet: seed the starter set on first load.
+    const calendars = loaded.calendars && loaded.calendars.length > 0 ? loaded.calendars : defaultCalendars();
+    const withCalendars = { ...loaded, calendars, events: loaded.events ?? [] };
     // Fill in achievements earned before this version existed.
-    return { ...loaded, achievements: evaluateAchievements(loaded) };
+    return { ...withCalendars, achievements: evaluateAchievements(withCalendars) };
   });
   const [storageOk, setStorageOk] = useState(true);
   const [achievementToasts, setAchievementToasts] = useState<Achievement[]>([]);

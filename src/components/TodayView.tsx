@@ -168,7 +168,7 @@ export function TodayView({ onAddDeadline, onEditItem, onGoTo, onOpenSettings }:
         <section className="section">
           <div className="section-head">
             <h2 className="section-title">Coming up</h2>
-            <button type="button" className="section-link" onClick={() => onGoTo('deadlines')}>
+            <button type="button" className="section-link" onClick={() => onGoTo('schedule')}>
               See all
             </button>
           </div>
@@ -180,8 +180,8 @@ export function TodayView({ onAddDeadline, onEditItem, onGoTo, onOpenSettings }:
           {upcoming.length > 4 ? (
             <p className="section-foot">
               {upcoming.length - 4} more in the next 7 days ·{' '}
-              <button type="button" className="inline-link" onClick={() => onGoTo('deadlines')}>
-                view deadlines
+              <button type="button" className="inline-link" onClick={() => onGoTo('schedule')}>
+                view schedule
               </button>
             </p>
           ) : null}

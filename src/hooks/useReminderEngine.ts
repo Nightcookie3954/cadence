@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Item } from '../types';
 import { useApp } from '../store/AppStore';
-import { collectDueReminders } from '../lib/reminders';
+import { collectDueReminders, itemReminderBody } from '../lib/reminders';
 import { currentPermission, showSystemNotification } from '../lib/notifications';
-import { diffDays, formatFriendly, todayStr } from '../lib/dates';
+import { todayStr } from '../lib/dates';
 import { isNativePlatform } from '../lib/cadenceNative';
 import {
   queueNativeReminderSync,
@@ -19,14 +19,7 @@ export interface ReminderToast {
 }
 
 export function reminderBody(item: Item, today: string = todayStr()): string {
-  const delta = diffDays(item.dueDate, today);
-  const time = item.dueTime ? ` at ${item.dueTime}` : '';
-  if (delta < 0) {
-    const ago = delta === -1 ? 'yesterday' : `${Math.abs(delta)} days ago`;
-    return `Overdue — was due ${ago}${time}.`;
-  }
-  if (delta === 0) return `Due today${time}.`;
-  return `Due ${formatFriendly(item.dueDate, today).toLowerCase()}${time}.`;
+  return itemReminderBody(item, today);
 }
 
 /**
@@ -59,9 +52,12 @@ export function useReminderEngine(): { reminders: ReminderToast[]; dismiss: (key
       const d = dataRef.current;
       if (!d.settings.notificationsEnabled) return;
       const now = Date.now();
-      const due = collectDueReminders(d.items, d.firedReminders, now).filter(
-        (r) => !deliveredRef.current.has(r.key),
-      );
+      const due = collectDueReminders(
+        d.items,
+        d.firedReminders,
+        now,
+        d.events ?? [],
+      ).filter((r) => !deliveredRef.current.has(r.key));
       if (due.length === 0) return;
 
       for (const r of due) deliveredRef.current.add(r.key);
@@ -69,14 +65,16 @@ export function useReminderEngine(): { reminders: ReminderToast[]; dismiss: (key
 
       const additions: ReminderToast[] = due.map((r) => ({
         key: r.key,
-        title: r.item.title,
-        body: reminderBody(r.item),
+        title: r.event ? r.event.title || 'Event' : r.item.title.trim() || 'Reminder',
+        body: r.event ? r.body : reminderBody(r.item),
       }));
       setReminders((prev) => [...prev.filter((p) => !additions.some((a) => a.key === p.key)), ...additions]);
 
       if (currentPermission() === 'granted') {
         for (const r of due) {
-          void showSystemNotification(r.item.title, reminderBody(r.item), r.key);
+          const title = r.event ? r.event.title || 'Event' : r.item.title.trim() || 'Reminder';
+          const body = r.event ? r.body : reminderBody(r.item);
+          void showSystemNotification(title, body, r.key);
         }
       }
     };
@@ -93,7 +91,15 @@ export function useReminderEngine(): { reminders: ReminderToast[]; dismiss: (key
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', check);
     };
-  }, [native, dispatch, data.items, data.firedReminders, data.settings.notificationsEnabled]);
+  }, [
+    native,
+    dispatch,
+    data.items,
+    data.events,
+    data.calendars,
+    data.firedReminders,
+    data.settings.notificationsEnabled,
+  ]);
 
   // -------------------------------------------------------------------------
   // Android: mirror live notifications into in-app toasts
@@ -160,8 +166,14 @@ export function useReminderEngine(): { reminders: ReminderToast[]; dismiss: (key
       window.removeEventListener('focus', onVisible);
       window.removeEventListener(RESYNC_EVENT, onResync);
     };
-    // Re-sync whenever items or the reminders setting change.
-  }, [native, data.items, data.settings.notificationsEnabled]);
+    // Re-sync whenever items, events, calendars or the reminders setting change.
+  }, [
+    native,
+    data.items,
+    data.events,
+    data.calendars,
+    data.settings.notificationsEnabled,
+  ]);
 
   const dismiss = (key: string) => setReminders((prev) => prev.filter((r) => r.key !== key));
 

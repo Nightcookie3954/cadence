@@ -44,8 +44,7 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 | --- | --- |
 | **Today** | Daily overview: focus minutes, what's due/overdue, next up, coming 7 days. |
 | **Focus** | Strict study timer per subject (15 / 25 / 50 min, or custom 5–180 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Recent sessions; the weekly chart and subject breakdown live in Stats. |
-| **Deadlines** | One-off dated items grouped as Overdue / Today / Tomorrow / Next 7 days / Later, with Completed history. |
-| **Recurring** | Routines that roll to their next date when ticked off (daily / weekly / monthly / yearly, with intervals). |
+| **Schedule** | Unified calendar with Month, Week, Day, Year and Agenda views. Events (all-day, multi-day, recurring, per-event colours, multiple reminders) live in colour-coded calendars alongside deadlines and routines. Includes event search, list filters, and calendar visibility/management. |
 | **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, best start time, weekly completions, and 14 achievement badges with progress. |
 
 Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
@@ -58,6 +57,7 @@ Settings (gear on Today) holds reminders, notification & exact-alarm permissions
 - Presets: at the due time, 10 minutes before, 1 hour before, 1 day before — or **Custom…** with any whole number of minutes / hours / days before (up to one year).
 - **Date-only items:** when you add a reminder, a *Time of day for the reminder* field appears (defaults to 09:00 and is fully editable). Reminders never silently pick a time for you.
 - **Recurring items** have their next occurrences scheduled ahead on the phone (90 days ahead, topped up every time you open Cadence). Overdue routines roll forward — missed occurrences never fire a burst of stale alerts.
+- **Calendar events** can have several reminders each (minutes, hours or days before the start). Every row fires once, and recurring event occurrences are scheduled ahead on Android with distinct reminder keys. Calendar events live alongside deadlines and routines in Schedule → Agenda.
 - **Android:** reminders are real local notifications scheduled with Android alarms. They fire in the background, even when Cadence is closed or swiped away.
   - Grant **Phone notifications** in Settings.
   - Grant **Exact reminder timing** (Android’s *Alarms & reminders* screen) for minute-accurate delivery. Without it, Cadence falls back to inexact alarms (still delivered, but Android may delay them, especially in Doze).

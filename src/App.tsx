@@ -5,8 +5,7 @@ import { AchievementToast } from './components/AchievementToast';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
 import { FocusView } from './components/focus/FocusView';
-import { DeadlinesView } from './components/DeadlinesView';
-import { RecurringView } from './components/RecurringView';
+import { ScheduleView } from './components/ScheduleView';
 import { StatsView } from './components/StatsView';
 import { ItemModal } from './components/ItemModal';
 import { SettingsSheet } from './components/SettingsSheet';
@@ -14,6 +13,7 @@ import { Icon } from './components/Icons';
 import { CadenceNative, isNativePlatform } from './lib/cadenceNative';
 import { useReminderEngine } from './hooks/useReminderEngine';
 import { useNativeFocusCompletion } from './hooks/useNativeFocusCompletion';
+import { useInputViewportAssist } from './hooks/useInputViewport';
 
 interface ModalState {
   item: Item | null;
@@ -26,6 +26,7 @@ function CadenceApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { reminders, dismiss } = useReminderEngine();
   const { data, achievementToasts, dismissAchievementToast } = useApp();
+  useInputViewportAssist();
 
   // Keep the native blocker in sync with the user's editable blocklist.
   useEffect(() => {
@@ -41,7 +42,10 @@ function CadenceApp() {
   }, [tab]);
 
   const openNewDeadline = useCallback(() => setModal({ item: null, kind: 'deadline' }), []);
-  const openNewRecurring = useCallback(() => setModal({ item: null, kind: 'recurring' }), []);
+  const openNewItem = useCallback(
+    (kind: ItemKind) => setModal({ item: null, kind }),
+    [],
+  );
   const editItem = useCallback((item: Item) => setModal({ item, kind: item.kind }), []);
   const closeModal = useCallback(() => setModal(null), []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
@@ -59,8 +63,9 @@ function CadenceApp() {
             />
           ) : null}
           {tab === 'focus' ? <FocusView onOpenSettings={() => setSettingsOpen(true)} /> : null}
-          {tab === 'deadlines' ? <DeadlinesView onAdd={openNewDeadline} onEditItem={editItem} /> : null}
-          {tab === 'recurring' ? <RecurringView onAdd={openNewRecurring} onEditItem={editItem} /> : null}
+          {tab === 'schedule' ? (
+            <ScheduleView onAddItem={openNewItem} onEditItem={editItem} />
+          ) : null}
           {tab === 'stats' ? <StatsView /> : null}
         </main>
         <BottomNav tab={tab} onChange={setTab} />

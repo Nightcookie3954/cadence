@@ -1,11 +1,11 @@
 import type { TabId } from '../types';
 import { Icon, type IconName } from './Icons';
+import { useEditableFocus, useKeyboardVisible, useOverlayOpen } from '../hooks/useInputViewport';
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Today', icon: 'sun' },
   { id: 'focus', label: 'Focus', icon: 'focus' },
-  { id: 'deadlines', label: 'Deadlines', icon: 'flag' },
-  { id: 'recurring', label: 'Recurring', icon: 'repeat' },
+  { id: 'schedule', label: 'Schedule', icon: 'calendar' },
   { id: 'stats', label: 'Stats', icon: 'chart' },
 ];
 
@@ -15,6 +15,14 @@ interface Props {
 }
 
 export function BottomNav({ tab, onChange }: Props) {
+  const inputFocused = useEditableFocus();
+  const keyboardVisible = useKeyboardVisible();
+  const overlayOpen = useOverlayOpen();
+
+  // Navigation steps out of the way while typing, while a keyboard is open,
+  // and while any bottom sheet or dialog covers the screen.
+  if (inputFocused || keyboardVisible || overlayOpen) return null;
+
   return (
     <nav className="bottom-nav" aria-label="Main">
       {TABS.map((t) => (

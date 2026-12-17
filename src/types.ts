@@ -85,6 +85,40 @@ export interface Streaks {
   lastFocusDate: string | null;
 }
 
+export interface Calendar {
+  id: string;
+  name: string;
+  /** Hex colour used for this calendar's events when an event has no custom colour. */
+  color: string;
+  visible: boolean;
+  description?: string;
+}
+
+export interface EventReminder {
+  id: string;
+  /** Minutes before the event starts. 0 = at the start moment. */
+  minutesBefore: number;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description: string;
+  /** ISO 8601 timestamp with timezone offset (or Z). */
+  start: string;
+  /** ISO 8601 timestamp with timezone offset (or Z). */
+  end: string;
+  allDay: boolean;
+  calendarId: string;
+  location?: string;
+  /** Optional per-event colour override. Null/undefined uses the calendar colour. */
+  color?: string | null;
+  recurrence: Recurrence | null;
+  reminders: EventReminder[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppData {
   version: 1;
   items: Item[];
@@ -95,9 +129,11 @@ export interface AppData {
   firedReminders: Record<string, number>;
   settings: AppSettings;
   achievements: Record<string, Achievement>;
+  calendars?: Calendar[];
+  events?: CalendarEvent[];
 }
 
-export type TabId = 'today' | 'focus' | 'deadlines' | 'recurring' | 'stats';
+export type TabId = 'today' | 'focus' | 'schedule' | 'stats';
 
 export interface BackupFile {
   app: 'cadence';

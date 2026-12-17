@@ -8,7 +8,7 @@ export const MAX_PHOTO_CHARS = 4 * 1024 * 1024;
 export const MAX_BACKUP_RECORDS = 20_000;
 
 const PHOTO_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,/i;
-const RECORD_KEYS = ['items', 'subjects', 'sessions', 'completions'] as const;
+const RECORD_KEYS = ['items', 'subjects', 'sessions', 'completions', 'calendars', 'events'] as const;
 
 export class BackupTooLargeError extends Error {
   constructor() {

@@ -114,7 +114,7 @@ export async function syncNativeReminders(
   }
 
   const exact = (await getExactAlarmStatus()) === 'granted';
-  const plan = buildReminderPlan(data.items, Date.now());
+  const plan = buildReminderPlan(data.items, Date.now(), { events: data.events ?? [] });
   if (plan.length === 0) {
     return { scheduled: 0, permission, exact };
   }
