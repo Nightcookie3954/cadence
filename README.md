@@ -5,6 +5,14 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.4.1
+
+- **Schedule calendar:** replaces the Deadlines and Recurring tabs with one Schedule tab, with Month, Week, Day, Year and Agenda views plus event search.
+- **Calendar events and colours:** multiple colour-coded calendars, event visibility toggles, all-day/multi-day/recurring events, and deadlines/routines shown alongside events.
+- **Multiple custom reminders:** each event can have several reminders, set as any whole number of minutes, hours or days before it starts.
+- **Typing fix:** the bottom navigation hides while typing or when a sheet is open, so the keyboard no longer covers the input area.
+- **Storage compatible:** existing deadlines, routines, settings and backups keep working; no data migration required.
+
 ### What's new in v0.4.0
 
 - **Custom focus length:** pick 5–180 minutes and see when the session will end before starting. Presets (15/25/50 min) are still one tap away.
@@ -124,10 +132,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.4.0.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.4.0.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.4.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.4.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.4.0.apk`.
+1. Get `cadence-0.4.1.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.4.1.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.4.1.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.4.1.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.4.1.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
