@@ -1,7 +1,10 @@
-import type { Achievement, AppData, Streaks, StudySession } from '../types';
+import type { Achievement, AppData, CompletionLog, Streaks, StudySession } from '../types';
 import { addDays, diffDays, startOfWeek, toDateStr, todayStr } from './dates';
 
-/** Streaks are derived from logged sessions, so they survive reloads and never drift. */
+/**
+ * Streaks are derived from logged focus sessions and completed deadlines /
+ * routines, so they survive reloads and backups and never drift.
+ */
 export const EMPTY_STREAKS: Streaks = {
   dailyStreak: 0,
   dailyStreakStartDate: null,
@@ -53,8 +56,24 @@ function maxSessionsInOneDay(data: AppData): number {
   return Math.max(0, ...byDay.values());
 }
 
+/** Local calendar date (YYYY-MM-DD) a deadline or routine was ticked off, or null if invalid. */
+export function completionDay(completion: CompletionLog): string | null {
+  const at = new Date(completion.completedAt);
+  return Number.isFinite(at.getTime()) ? toDateStr(at) : null;
+}
+
+/**
+ * Days that count toward streaks: any day with a logged focus session or a
+ * completed deadline / ticked-off routine. Un-ticking a deadline removes its
+ * completion log, so that day stops counting again.
+ */
 function activeDateSet(data: AppData): Set<string> {
-  return new Set(validSessions(data).map(sessionDay));
+  const days = new Set(validSessions(data).map(sessionDay));
+  for (const c of data.completions) {
+    const day = completionDay(c);
+    if (day) days.add(day);
+  }
+  return days;
 }
 
 function consecutiveRuns(sorted: string[]): string[][] {
@@ -237,7 +256,7 @@ const METRICS: AchievementMetric[] = [
   {
     id: 'daily-warrior',
     name: 'Daily Warrior',
-    description: 'Focus every day for 7 days',
+    description: 'Stay active 7 days in a row',
     icon: '🔥',
     target: 7,
     value: (_d, streaks) => streaks.dailyStreakBest,
@@ -261,7 +280,7 @@ const METRICS: AchievementMetric[] = [
   {
     id: 'dedicated',
     name: 'Dedicated',
-    description: 'Focus across 3 months in a row',
+    description: 'Stay active 3 months in a row',
     icon: '🏛️',
     target: 3,
     value: (d) => maxConsecutiveActiveMonths(d),

@@ -79,6 +79,7 @@ export interface Streaks {
   weeklyStreak: number;
   weeklyStreakStartDate: string | null;
   weeklyStreakBest: number;
+  /** Last active day (focus session or completed deadline / routine), YYYY-MM-DD. */
   lastFocusDate: string | null;
 }
 

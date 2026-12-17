@@ -8,7 +8,7 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 ### What's new in v0.3.0
 
 - **New Stats tab:** daily and weekly streaks (current + best), overall focus totals, last-7-days chart, current-week subject breakdown, and per-subject totals, session counts, this-week minutes and best day.
-- **Achievements:** 14 badges with progress bars, grayed-out locked state, unlock toasts, and unlock timestamps stored locally with your data. Earning a badge is based on completed focus sessions; streaks are derived from session history so they stay accurate across reloads and backups.
+- **Achievements:** 14 badges with progress bars, grayed-out locked state, unlock toasts, and unlock timestamps stored locally with your data. Ticking a deadline or routine re-checks badges. Streak days count any finished focus session, completed deadline or ticked-off routine; streaks are derived from saved history so they stay accurate across reloads and backups.
 - **Cleaner Focus view:** split into smaller components (`components/focus/`) with session lifecycle in `hooks/useFocusSession.ts`; the weekly chart now lives in Stats and Focus keeps the timer and recent sessions.
 
 ### What's new in v0.2.3

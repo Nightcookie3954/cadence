@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AppData, StudySession } from '../types';
+import type { AppData, CompletionLog, Item, StudySession } from '../types';
 import { emptyData } from './storage';
 import { reducer } from '../store/AppStore';
 import {
@@ -36,6 +36,35 @@ function withSessions(sessions: StudySession[]): AppData {
 function nowOn(date: string, hour = 12): Date {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d, hour, 0, 0, 0);
+}
+
+function completionOn(date: string, kind: CompletionLog['kind'] = 'deadline', hour = 18): CompletionLog {
+  return {
+    id: `done_${date}_${kind}_${Math.random().toString(36).slice(2, 7)}`,
+    itemId: `item_${kind}`,
+    kind,
+    title: kind === 'deadline' ? 'Essay' : 'Water plants',
+    dueDate: date,
+    completedAt: nowOn(date, hour).toISOString(),
+  };
+}
+
+function deadline(id: string, dueDate: string): Item {
+  return {
+    id,
+    kind: 'deadline',
+    title: 'Essay',
+    notes: '',
+    dueDate,
+    dueTime: null,
+    recurrence: null,
+    reminderOffsetMinutes: null,
+    reminderTime: null,
+    hasPhoto: false,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    completedAt: null,
+  };
 }
 
 describe('computeStreaks', () => {
@@ -89,6 +118,35 @@ describe('computeStreaks', () => {
     const later = computeStreaks(data, nowOn('2026-12-29'));
     expect(later.weeklyStreak).toBe(1);
     expect(later.weeklyStreakBest).toBe(3);
+  });
+
+  it('counts completed deadlines and routines as active days', () => {
+    const data: AppData = {
+      ...emptyData(),
+      sessions: [sessionAt('2026-12-15')],
+      completions: [completionOn('2026-12-16', 'deadline'), completionOn('2026-12-17', 'recurring')],
+    };
+    const streaks = computeStreaks(data, nowOn('2026-12-17'));
+    expect(streaks.dailyStreak).toBe(3);
+    expect(streaks.dailyStreakStartDate).toBe('2026-12-15');
+    expect(streaks.lastFocusDate).toBe('2026-12-17');
+  });
+
+  it('builds a streak from completions alone and keeps weekly streaks going', () => {
+    const data: AppData = {
+      ...emptyData(),
+      completions: [completionOn('2026-12-08', 'recurring'), completionOn('2026-12-14')],
+    };
+    const streaks = computeStreaks(data, nowOn('2026-12-17'));
+    expect(streaks.dailyStreak).toBe(0);
+    expect(streaks.dailyStreakBest).toBe(1);
+    expect(streaks.weeklyStreak).toBe(2);
+  });
+
+  it('ignores completions with an invalid timestamp', () => {
+    const broken = { ...completionOn('2026-12-17'), completedAt: 'not a date' };
+    const data: AppData = { ...emptyData(), completions: [broken] };
+    expect(computeStreaks(data, nowOn('2026-12-17')).dailyStreak).toBe(0);
   });
 });
 
@@ -258,6 +316,46 @@ describe('AppStore achievement integration', () => {
       at: '2026-12-18T10:25:00.000Z',
     });
     expect(duplicate).toBe(next);
+  });
+
+  it('re-evaluates achievements when a deadline is ticked off', () => {
+    // Six focus days in a row, then finishing a deadline on day seven unlocks Daily Warrior.
+    const sessions = ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16'].map(
+      (d) => sessionAt(d),
+    );
+    const before = reducer(emptyData(), {
+      type: 'replaceAll',
+      data: { ...emptyData(), sessions, items: [deadline('item_1', '2026-12-17')] },
+    });
+    expect(before.achievements['daily-warrior'].unlockedAt).toBeNull();
+
+    const ticked = reducer(before, {
+      type: 'toggleItem',
+      id: 'item_1',
+      now: nowOn('2026-12-17', 18).toISOString(),
+      today: '2026-12-17',
+    });
+    expect(ticked.achievements['daily-warrior'].unlockedAt).toBe(nowOn('2026-12-17', 18).toISOString());
+    expect(nextlyUnlockedIds(before, ticked)).toEqual(['daily-warrior']);
+
+    // Un-ticking keeps the badge (it was earned) but leaves state otherwise consistent.
+    const unticked = reducer(ticked, {
+      type: 'toggleItem',
+      id: 'item_1',
+      now: nowOn('2026-12-17', 19).toISOString(),
+      today: '2026-12-17',
+    });
+    expect(unticked.completions).toHaveLength(0);
+    expect(unticked.achievements['daily-warrior'].unlockedAt).toBe(
+      ticked.achievements['daily-warrior'].unlockedAt,
+    );
+  });
+
+  it('returns the same state when toggling an unknown item', () => {
+    const state = emptyData();
+    expect(
+      reducer(state, { type: 'toggleItem', id: 'missing', now: '2026-12-17T10:00:00.000Z', today: '2026-12-17' }),
+    ).toBe(state);
   });
 
   it('evaluates achievements after replaceAll', () => {

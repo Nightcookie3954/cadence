@@ -49,6 +49,46 @@ function completionLog(item: Item, dueDate: string, completedAt: string): Comple
   };
 }
 
+type ToggleAction = Extract<AppAction, { type: 'toggleItem' }>;
+
+/** Ticks a deadline on/off or rolls a routine forward. Returns `state` unchanged for unknown ids. */
+function toggleItem(state: AppData, action: ToggleAction): AppData {
+  const item = state.items.find((it) => it.id === action.id);
+  if (!item) return state;
+
+  if (item.kind === 'recurring') {
+    const rec = item.recurrence ?? { unit: 'week' as const, interval: 1 };
+    const next = nextOccurrence(item.dueDate, rec, action.today);
+    return {
+      ...state,
+      items: state.items.map((it) =>
+        it.id === item.id ? { ...it, dueDate: next, updatedAt: action.now } : it,
+      ),
+      completions: [...state.completions, completionLog(item, item.dueDate, action.now)],
+    };
+  }
+
+  if (item.completedAt) {
+    return {
+      ...state,
+      items: state.items.map((it) =>
+        it.id === item.id ? { ...it, completedAt: null, updatedAt: action.now } : it,
+      ),
+      completions: state.completions.filter(
+        (c) => !(c.itemId === item.id && c.dueDate === item.dueDate),
+      ),
+    };
+  }
+
+  return {
+    ...state,
+    items: state.items.map((it) =>
+      it.id === item.id ? { ...it, completedAt: action.now, updatedAt: action.now } : it,
+    ),
+    completions: [...state.completions, completionLog(item, item.dueDate, action.now)],
+  };
+}
+
 export function reducer(state: AppData, action: AppAction): AppData {
   switch (action.type) {
     case 'addItem':
@@ -70,40 +110,10 @@ export function reducer(state: AppData, action: AppAction): AppData {
       };
 
     case 'toggleItem': {
-      const item = state.items.find((it) => it.id === action.id);
-      if (!item) return state;
-
-      if (item.kind === 'recurring') {
-        const rec = item.recurrence ?? { unit: 'week' as const, interval: 1 };
-        const next = nextOccurrence(item.dueDate, rec, action.today);
-        return {
-          ...state,
-          items: state.items.map((it) =>
-            it.id === item.id ? { ...it, dueDate: next, updatedAt: action.now } : it,
-          ),
-          completions: [...state.completions, completionLog(item, item.dueDate, action.now)],
-        };
-      }
-
-      if (item.completedAt) {
-        return {
-          ...state,
-          items: state.items.map((it) =>
-            it.id === item.id ? { ...it, completedAt: null, updatedAt: action.now } : it,
-          ),
-          completions: state.completions.filter(
-            (c) => !(c.itemId === item.id && c.dueDate === item.dueDate),
-          ),
-        };
-      }
-
-      return {
-        ...state,
-        items: state.items.map((it) =>
-          it.id === item.id ? { ...it, completedAt: action.now, updatedAt: action.now } : it,
-        ),
-        completions: [...state.completions, completionLog(item, item.dueDate, action.now)],
-      };
+      // Completions count toward streaks, so ticking (or un-ticking) can unlock badges.
+      const next = toggleItem(state, action);
+      if (next === state) return state;
+      return { ...next, achievements: evaluateAchievements(next, action.now) };
     }
 
     case 'addSubject':

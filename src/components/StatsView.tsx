@@ -236,8 +236,8 @@ export function StatsView() {
           </article>
         </div>
         <p className="section-foot">
-          A day counts once you log a focus session. Current streaks include today; missed days reset
-          the run.
+          A day counts once you finish a focus session, a deadline or a routine. Current streaks
+          include today; missed days reset the run.
         </p>
       </section>
 
