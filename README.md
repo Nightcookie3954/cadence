@@ -1,0 +1,158 @@
+# Cadence
+
+A calm, local-only app for **deadlines**, **recurring life admin**, and **strict study sessions** — now with an Android app that schedules real background reminders and blocks distracting apps while you focus.
+
+- No account, no server, no tracking. Everything stays on your phone.
+- **Android app** (Capacitor): background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking.
+- **Web / PWA**: the same UI as an installable offline web app (reminders only while open; no app blocking).
+
+## The modules
+
+| Tab | What it does |
+| --- | --- |
+| **Today** | Daily overview: focus minutes, what's due/overdue, next up, coming 7 days. |
+| **Focus** | Strict study timer per subject (15 / 25 / 50 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Weekly bar chart, per-subject breakdown, recent sessions. |
+| **Deadlines** | One-off dated items grouped as Overdue / Today / Tomorrow / Next 7 days / Later, with Completed history. |
+| **Recurring** | Routines that roll to their next date when ticked off (daily / weekly / monthly / yearly, with intervals). |
+
+Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
+
+Settings (gear on Today) holds reminders, notification & exact-alarm permissions, Focus blocking permissions, backup export/import (JSON, photos included), sample data, and “erase everything”.
+
+## Reminders you control
+
+- **No reminders are forced.** New items start with *No reminder* until you pick one.
+- Presets: at the due time, 10 minutes before, 1 hour before, 1 day before — or **Custom…** with any whole number of minutes / hours / days before (up to one year).
+- **Date-only items:** when you add a reminder, a *Time of day for the reminder* field appears (defaults to 09:00 and is fully editable). Reminders never silently pick a time for you.
+- **Recurring items** have their next occurrences scheduled ahead on the phone (90 days ahead, topped up every time you open Cadence). Overdue routines roll forward — missed occurrences never fire a burst of stale alerts.
+- **Android:** reminders are real local notifications scheduled with Android alarms. They fire in the background, even when Cadence is closed or swiped away.
+  - Grant **Phone notifications** in Settings.
+  - Grant **Exact reminder timing** (Android’s *Alarms & reminders* screen) for minute-accurate delivery. Without it, Cadence falls back to inexact alarms (still delivered, but Android may delay them, especially in Doze).
+- **Web/PWA:** reminders are checked while Cadence is open (and within 24 h of opening it). Use the Android app for true background reminders.
+
+## Focus + Unplug “No time left” mode
+
+### How Unplug’s “no time left” works
+
+Unplug (`Nightcookie3954/Unplug`, a Flutter app, GPL-3.0) enforces daily app limits entirely in native Kotlin:
+
+1. An **AccessibilityService** watches which app comes to the foreground and reads Unplug’s app groups from local storage.
+2. When a group’s daily limit is used up (or its limit is `0`), it presses **Back**, then draws an **unclosable full-screen system overlay** (`TYPE_ACCESSIBILITY_OVERLAY`) saying *Time Exhausted*, and finally opens its Flutter lock screen where you must wait or write to earn bonus time.
+3. Supporting permissions: **Usage Access** (to measure daily usage), **Accessibility**, **Display over other apps**, and **`QUERY_ALL_PACKAGES`** (to list installed apps). No server is involved.
+
+### What Cadence does instead
+
+Cadence replaces the daily usage budget with the **strict Focus timer**:
+
+- Starting a Focus session turns **No time left mode on** (native Focus timer service + shared session store).
+- While it runs, Cadence blocks **the exact same apps Unplug blocks by default** (its four default groups):
+
+  | Group | Apps (package names) |
+  | --- | --- |
+  | Social Media | Instagram (`com.instagram.android`), Facebook (`com.facebook.katana`), X/Twitter (`com.twitter.android`), TikTok (`com.zhiliaoapp.musically`), Snapchat (`com.snapchat.android`) |
+  | Games | Clash of Clans (`com.supercell.clashofclans`), Candy Crush Saga (`com.king.candycrushsaga`) |
+  | Entertainment | YouTube (`com.google.android.youtube`), Netflix (`com.netflix.mediaclient`) |
+  | News & Reading | Google News (`com.google.android.apps.magazines`), Flipboard (`flipboard.app`), Reddit (`com.reddit.frontpage`) |
+
+  When one of those apps comes to the foreground during a session, Cadence sends you home and shows a full-screen **“No time left”** lock overlay with the remaining time. It cannot be dismissed with Back or Home; a *Return to Cadence* button takes you back to your session. No screen content is read, stored or sent anywhere. Unplug’s optional in-app tab blockers (Reels/Shorts/Spotlight, off by default in Unplug) are not part of app-level blocking and are not included; custom apps added to Unplug on your phone are not readable from another app’s private storage, so Cadence uses Unplug’s default blocklist.
+- **Strict mode:** a started Focus session has no pause, stop, finish-early or discard path — not in the UI, not in the native bridge. The countdown is held by an Android **foreground service** (with an ongoing countdown notification) plus a backup alarm, so it keeps running if you switch apps, lock the screen, or swipe Cadence away. Reopening Cadence restores the running session from native storage.
+- When the timer reaches zero, the session completes on its own, a **“Focus complete”** notification appears, the session is logged, and **No time left mode turns off automatically** (the native active session is cleared, so the accessibility service stops blocking).
+- **Be honest about the boundary:** like Unplug, this is a commitment device, not a security boundary. Someone can still disable the accessibility service in Android settings, clear app data, or uninstall Cadence. What it does guarantee is that inside Cadence there is no way to cancel a running session.
+
+## Android permissions to grant on your phone
+
+Open Cadence → **Settings** (gear on Today) — every permission below is also linked from there with live On/Off status.
+
+| Permission | Where | Why Cadence needs it |
+| --- | --- | --- |
+| **Notifications** | Settings → Phone notifications → Allow (system dialog) | Background reminders + “Focus complete” alert. |
+| **Alarms & reminders** (exact alarms) | Settings → Exact reminder timing → Allow (Android 12+) | Fires reminders at the exact minute you chose. Optional: if skipped, reminders still arrive as inexact alarms and may be delayed. |
+| **Cadence focus blocker** (Accessibility) | Settings → Focus blocking → Accessibility service → Enable → toggle **Cadence focus blocker** on | Sees which app is open during Focus and returns blocked apps home. On Android 13+ sideloaded apps: first open **Settings → Apps → Cadence → three-dot menu → Allow restricted settings**, otherwise the toggle is greyed out. |
+| **Display over other apps** | Settings → Focus blocking → Display over other apps → Allow | Draws the full-screen “No time left” lock over blocked apps. |
+| *(Optional)* **Battery: Unrestricted** | Android Settings → Apps → Cadence → Battery → Unrestricted | Helps aggressive phone makers (Xiaomi, Samsung, OnePlus…) keep the focus timer and accessibility service alive in the background. |
+
+Unlike Unplug, **Usage Access is not needed** — Cadence blocks based on the running Focus timer, not on measured daily usage.
+
+Accessibility services show Android’s standard warning (“can read all screen content…”). Cadence’s service only uses window-state events to see which package is in front and filters Back/Home while its lock is showing; it never reads screen text, keystrokes, or sends anything anywhere (the app has no server).
+
+## Install the APK
+
+1. On your phone, open the latest **Releases** page of this repository and download `cadence-0.2.0.apk`, or copy `releases/cadence-0.2.0.apk` from this project.
+2. Open the file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
+3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
+4. Open **Cadence**, then grant the permissions above from **Settings** inside the app.
+
+Requires Android 8.0+ (minSdk 26).
+
+## Run / build from source
+
+```bash
+npm install
+npm run dev            # web dev server at http://localhost:5173
+
+npm test               # 73 unit tests
+npm run build          # type-check + production web build
+npm run preview        # web/PWA preview at http://localhost:4173
+
+npm run android:apk    # web build → cap sync → signed release APK in ./releases/
+```
+
+`npm run android:apk` (see `scripts/build-android.sh`) needs:
+
+- **JDK 21** (`JAVA_HOME`; this machine uses Temurin 21 in `~/Library/Java/JavaVirtualMachines/temurin-21.jdk`)
+- **Android SDK** (`ANDROID_HOME`, e.g. `~/Library/Android/sdk`) with `platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`
+- **Signing (optional for local builds):** `android/cadence-release.jks` + `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Both are gitignored and **must not be committed**. Without them Gradle signs the release build with the debug key instead. Keep the keystore safe: future updates must be signed with the same key to install over the old version.
+
+`android/` is a standard Capacitor 9 project. After changing web code, run `npx cap sync android` before `./gradlew assembleRelease`.
+
+## Where your data lives
+
+| What | Where |
+| --- | --- |
+| Items, subjects, sessions, completion log, settings | WebView `localStorage["cadence:v1"]` |
+| Item photos | WebView IndexedDB `cadence-photos` |
+| Active strict focus session | Native `SharedPreferences` (`cadence_focus`) on Android; `localStorage["cadence:timer:v2"]` in the browser |
+| Scheduled reminder notifications | Android AlarmManager via `@capacitor/local-notifications` |
+
+Nothing is sent anywhere; the web bundle is local and fonts are bundled. The only network permission exists because Capacitor’s WebView requires it.
+
+## Project map
+
+```
+src/                              React + TypeScript web layer (shared by PWA and Android)
+  components/FocusView.tsx        strict timer, stats, subject management, native bridge calls
+  components/ItemModal.tsx        deadline / routine editor incl. custom reminders
+  components/SettingsSheet.tsx    reminders, exact alarms, permissions, backup, erase
+  hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts
+  lib/reminderPlan.ts             pure planner: items → scheduled notification list
+  lib/nativeReminders.ts          LocalNotifications sync (channels, exact alarms)
+  lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin
+  lib/unplugBlocklist.ts          Unplug's default blocked apps (12 packages)
+  lib/focusSession.ts             FocusSession type + web fallback persistence
+  lib/{dates,recurrence,reminders,storage,photos,image,notifications,ids}.ts
+  store/AppStore.tsx              reducer + context + localStorage persistence
+  styles.css                      design tokens + all styles
+android/app/src/main/java/com/nightcookie3954/cadence/
+  MainActivity.java               registers CadenceNativePlugin
+  CadenceNativePlugin.java        Capacitor bridge (start/get focus state, permissions, blocklist)
+  FocusSessionStore.java          native session + blocklist SharedPreferences
+  FocusSessionManager.java        strict lifecycle, channels, notifications, permission checks
+  FocusTimerService.java          foreground service with live countdown notification
+  FocusAlarmReceiver.java         exact completion backup for Doze
+  NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug (GPL-3.0)
+android/app/src/main/res/xml/accessibility_service_config.xml
+scripts/make-icons.mjs            PWA icons        scripts/make-android-assets.mjs  launcher icons + splash
+scripts/build-android.sh          web build → cap sync → signed APK
+```
+
+## Roadmap ideas
+
+- Let the blocklist be edited in Settings (match custom Unplug groups).
+- Norwegian UI toggle.
+- Home-screen widget / quick-add shortcut.
+- Optional on-device OCR to pre-fill deadlines from photos.
+- Sharing lists (would need opt-in sync; the local core stays local).
+
+## License & attribution
+
+Cadence is distributed under the **GNU General Public License v3.0** (see `LICENSE`). The Focus “No time left” blocker adapts the enforcement approach and parts of the overlay/accessibility design from **Unplug** by WhatTFF and Nightcookie3954 (`https://github.com/Nightcookie3954/Unplug`), which is GPL-3.0; Cadence is not Unplug and uses its own name, icon and UI.

@@ -1,0 +1,22 @@
+# Dependencies & web build output
+node_modules/
+dist/
+releases/
+
+# macOS / logs
+.DS_Store
+*.local
+*.log
+
+# Android signing material — NEVER commit these
+*.jks
+*.keystore
+android/keystore.properties
+
+# Android / Gradle build outputs & local machine config
+# (android/.gitignore adds .gradle/, build/, local.properties, generated Capacitor files)
+android/build/
+android/app/build/
+android/.gradle/
+android/capacitor-cordova-android-plugins/
+android/local.properties

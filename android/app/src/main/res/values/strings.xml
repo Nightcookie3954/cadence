@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="title_activity_main">Cadence</string>
+    <string name="package_name">com.nightcookie3954.cadence</string>
+    <string name="custom_url_scheme">com.nightcookie3954.cadence</string>
+    <string name="accessibility_service_label">Cadence focus blocker</string>
+    <string name="accessibility_service_description">Blocks the apps Unplug blocks while a Cadence Focus session is running. Cadence only checks which app is in the foreground and returns you to the home screen if it is on the block list; it never reads screen content, and nothing leaves your phone.</string>
+</resources>
