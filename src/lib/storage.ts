@@ -8,6 +8,7 @@ import type {
   Recurrence,
 } from '../types';
 import { isDateStr, isValidTime } from './dates';
+import { defaultBlockedPackages, normalizeBlockedPackages } from './blocklist';
 
 export const STORAGE_KEY = 'cadence:v1';
 
@@ -19,7 +20,7 @@ export function emptyData(): AppData {
     sessions: [],
     completions: [],
     firedReminders: {},
-    settings: { notificationsEnabled: true },
+    settings: { notificationsEnabled: true, blockedPackages: defaultBlockedPackages() },
     achievements: {},
   };
 }
@@ -153,7 +154,10 @@ export function sanitizeData(raw: unknown): AppData {
     sessions,
     completions,
     firedReminders,
-    settings: { notificationsEnabled: settingsRaw.notificationsEnabled !== false },
+    settings: {
+      notificationsEnabled: settingsRaw.notificationsEnabled !== false,
+      blockedPackages: normalizeBlockedPackages(settingsRaw.blockedPackages),
+    },
     achievements,
   };
 }

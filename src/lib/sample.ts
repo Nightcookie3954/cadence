@@ -1,5 +1,6 @@
 import type { AppData, Item, StudySession, Subject } from '../types';
 import { addDays, todayStr } from './dates';
+import { defaultBlockedPackages } from './blocklist';
 
 /** Realistic starter data so a fresh install has something to explore. */
 export function buildSampleData(now: Date = new Date()): AppData {
@@ -116,7 +117,7 @@ export function buildSampleData(now: Date = new Date()): AppData {
     sessions,
     completions: [],
     firedReminders: {},
-    settings: { notificationsEnabled: true },
+    settings: { notificationsEnabled: true, blockedPackages: defaultBlockedPackages() },
     achievements: {},
   };
 }

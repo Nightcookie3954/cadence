@@ -11,6 +11,7 @@ import { StatsView } from './components/StatsView';
 import { ItemModal } from './components/ItemModal';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Icon } from './components/Icons';
+import { CadenceNative, isNativePlatform } from './lib/cadenceNative';
 import { useReminderEngine } from './hooks/useReminderEngine';
 import { useNativeFocusCompletion } from './hooks/useNativeFocusCompletion';
 
@@ -24,7 +25,13 @@ function CadenceApp() {
   const [modal, setModal] = useState<ModalState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { reminders, dismiss } = useReminderEngine();
-  const { achievementToasts, dismissAchievementToast } = useApp();
+  const { data, achievementToasts, dismissAchievementToast } = useApp();
+
+  // Keep the native blocker in sync with the user's editable blocklist.
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    void CadenceNative.setBlockedPackages({ packages: data.settings.blockedPackages }).catch(() => {});
+  }, [data.settings.blockedPackages]);
   // Logs Focus sessions that finished natively while Cadence was backgrounded
   // or showing another tab (no-op in the browser build).
   useNativeFocusCompletion();

@@ -2,6 +2,8 @@ package com.nightcookie3954.cadence;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -11,6 +13,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -86,6 +91,36 @@ public class CadenceNativePlugin extends Plugin {
         JSArray packages = call.getArray("packages");
         if (packages != null) FocusSessionManager.setBlockedPackages(getContext(), packages);
         call.resolve();
+    }
+
+    /** Launchable apps on this phone, so Settings can show a pick-list for Focus blocking. */
+    @PluginMethod
+    public void getInstalledApps(PluginCall call) {
+        Context context = getContext();
+        Intent intent = new Intent(Intent.ACTION_MAIN, null);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolved = context.getPackageManager().queryIntentActivities(intent, 0);
+        String self = context.getPackageName();
+        Set<String> seen = new HashSet<>();
+        JSONArray apps = new JSONArray();
+        for (ResolveInfo info : resolved) {
+            ActivityInfo activity = info.activityInfo;
+            if (activity == null || activity.packageName == null) continue;
+            String pkg = activity.packageName;
+            if (pkg.equals(self) || seen.contains(pkg)) continue;
+            seen.add(pkg);
+            try {
+                JSONObject app = new JSONObject();
+                app.put("packageName", pkg);
+                app.put("label", String.valueOf(info.loadLabel(context.getPackageManager())));
+                apps.put(app);
+            } catch (Exception ignored) {
+                // skip malformed entry
+            }
+        }
+        JSObject out = new JSObject();
+        out.put("apps", apps);
+        call.resolve(out);
     }
 
     /**

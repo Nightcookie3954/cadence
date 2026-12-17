@@ -59,6 +59,8 @@ export interface StudySession {
 
 export interface AppSettings {
   notificationsEnabled: boolean;
+  /** Packages locked while a strict Focus session runs. Empty = block none. */
+  blockedPackages: string[];
 }
 
 export interface Achievement {

@@ -17,6 +17,11 @@ export interface NativeFocusState extends NativeBlockingStatus {
   pendingCompletions: FocusSession[];
 }
 
+export interface InstalledApp {
+  packageName: string;
+  label: string;
+}
+
 export interface StartFocusOptions {
   id: string;
   subjectId: string;
@@ -38,6 +43,8 @@ export interface CadenceNativePlugin {
    */
   clearFocusState(): Promise<void>;
   setBlockedPackages(options: { packages: string[] }): Promise<void>;
+  /** Launchable apps on the device (Android only). */
+  getInstalledApps(): Promise<{ apps: InstalledApp[] }>;
   openAccessibilitySettings(): Promise<void>;
   openOverlaySettings(): Promise<void>;
   openAppSettings(): Promise<void>;

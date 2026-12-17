@@ -15,7 +15,6 @@ import {
   type NativeBlockingStatus,
   type NativeFocusState,
 } from '../lib/cadenceNative';
-import { UNPLUG_BLOCKED_PACKAGES } from '../lib/unplugBlocklist';
 import { requestNativeNotificationPermission } from '../lib/nativeReminders';
 
 export interface JustFinished {
@@ -122,7 +121,6 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
   useEffect(() => {
     let alive = true;
     if (isNative) {
-      void CadenceNative.setBlockedPackages({ packages: UNPLUG_BLOCKED_PACKAGES }).catch(() => {});
       CadenceNative.getFocusState()
         .then((state) => {
           if (alive) applyNativeState(state);
