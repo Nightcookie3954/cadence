@@ -234,6 +234,12 @@ scripts/test-android.sh           native JVM tests via Gradle (npm run test:andr
 - Optional on-device OCR to pre-fill deadlines from photos.
 - Sharing lists (would need opt-in sync; the local core stays local).
 
+## Contributing, security and conduct
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to build, test and send a pull request.
+- [SECURITY.md](SECURITY.md) — report a vulnerability privately.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — how we treat each other here.
+
 ## License & attribution
 
 Cadence is distributed under the **GNU General Public License v3.0** (see `LICENSE`), the same license as Unplug.
