@@ -1,10 +1,7 @@
 package com.nightcookie3954.cadence;
 
-import android.app.AlarmManager;
 import android.app.Notification;
-import android.app.PendingIntent;
 import android.app.Service;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -20,6 +17,10 @@ import androidx.core.app.ServiceCompat;
  * in the background or swiped away. It owns the ongoing countdown notification
  * and finalises the session exactly at its end time. The accessibility service
  * reads the same session store, so blocking stops the moment this completes it.
+ *
+ * The completion alarm is owned by FocusSessionManager so it can also be
+ * scheduled at session start, restored after reboot and cancelled by "Erase
+ * everything" even if this service is not running.
  */
 public class FocusTimerService extends Service {
 
@@ -27,7 +28,6 @@ public class FocusTimerService extends Service {
 
     private static final String TAG = "CadenceFocusTimer";
     private static final int NOTIFICATION_ID = 0xCA01; // 51713
-    private static final int ALARM_REQUEST_CODE = 0xCA02;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -45,6 +45,7 @@ public class FocusTimerService extends Service {
         FocusSessionStore.Session session = FocusSessionStore.readActive(this);
         if (session == null) {
             stopForegroundCompat();
+            FocusSessionManager.cancelCompletionAlarm(this);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -76,12 +77,14 @@ public class FocusTimerService extends Service {
         FocusSessionStore.Session session = FocusSessionStore.readActive(this);
         if (session == null) {
             stopForegroundCompat();
+            FocusSessionManager.cancelCompletionAlarm(this);
             stopSelf();
             return;
         }
         long delay = Math.max(0L, session.endsAt - System.currentTimeMillis());
         handler.postDelayed(checkRunnable, delay);
-        scheduleAlarm(session.endsAt);
+        // Keep the backup alarm in sync with the persisted session end time.
+        FocusSessionManager.scheduleCompletionAlarm(this, session.endsAt);
     }
 
     /** Completes the session if due; stops the service when nothing is running. */
@@ -90,46 +93,12 @@ public class FocusTimerService extends Service {
         FocusSessionStore.Session active = FocusSessionStore.readActive(this);
         if (active == null) {
             handler.removeCallbacks(checkRunnable);
-            cancelAlarm();
+            FocusSessionManager.cancelCompletionAlarm(this);
             stopForegroundCompat();
             stopSelf();
             return true;
         }
         return false;
-    }
-
-    private void scheduleAlarm(long triggerAtMillis) {
-        try {
-            AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-            if (alarmManager == null) return;
-            PendingIntent pendingIntent = alarmIntent();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Could not schedule completion alarm", e);
-        }
-    }
-
-    private void cancelAlarm() {
-        try {
-            AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-            if (alarmManager != null) alarmManager.cancel(alarmIntent());
-        } catch (Exception ignored) {
-            // nothing to cancel
-        }
-    }
-
-    private PendingIntent alarmIntent() {
-        Intent intent = new Intent(this, FocusAlarmReceiver.class).setAction(FocusAlarmReceiver.ACTION_FOCUS_ALARM);
-        return PendingIntent.getBroadcast(
-            this,
-            ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
     }
 
     private void stopForegroundCompat() {
@@ -143,7 +112,12 @@ public class FocusTimerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(checkRunnable);
-        cancelAlarm();
+        // If the system destroys this service mid-session (START_STICKY restart
+        // or OEM memory pressure), keep the completion alarm alive so the
+        // session still ends on time. Erase cancels the alarm explicitly.
+        if (FocusSessionStore.readActive(this) == null) {
+            FocusSessionManager.cancelCompletionAlarm(this);
+        }
         stopForegroundCompat();
         super.onDestroy();
     }

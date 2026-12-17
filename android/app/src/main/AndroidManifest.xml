@@ -51,6 +51,20 @@
             android:name=".FocusAlarmReceiver"
             android:exported="false" />
 
+        <!-- Restores the persisted strict Focus session after a reboot: expired
+             sessions are queued as pending completions; running sessions get
+             their alarm rescheduled and the foreground timer restarted. This
+             receiver never creates or replaces a session. -->
+        <receiver
+            android:name=".FocusBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
         <!-- "No time left" focus blocking: same mechanism as Unplug's enforcement
              (accessibility service + overlay). Protected by the system-only
              BIND_ACCESSIBILITY_SERVICE permission. -->

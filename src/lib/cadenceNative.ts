@@ -30,7 +30,12 @@ export interface CadenceNativePlugin {
   startFocus(options: StartFocusOptions): Promise<NativeFocusState & { session: FocusSession }>;
   /** Removes one logged completion from the pending queue. */
   acknowledgeCompletion(options: { id: string }): Promise<void>;
-  /** Erase everything: stops the active session, queue, service and any lock overlay. */
+  /**
+   * ERASE-ONLY. The single native entry point that clears a running strict
+   * session, every pending completion, the foreground service, the completion
+   * alarm and any lock overlay. Must only be called from SettingsSheet.onErase
+   * ("Erase everything") — never from the Focus UI or the strict-session flow.
+   */
   clearFocusState(): Promise<void>;
   setBlockedPackages(options: { packages: string[] }): Promise<void>;
   openAccessibilitySettings(): Promise<void>;

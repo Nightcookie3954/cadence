@@ -5,6 +5,12 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.2.2
+
+- **Reboot recovery:** a `BOOT_COMPLETED` / `QUICKBOOT_POWERON` receiver restores the persisted strict Focus session after a reboot. An expired session is queued as a pending completion and gets the “Focus complete” notification; a still-running session gets its completion alarm rescheduled and `FocusTimerService` restarted with its original `startedAt`/`endsAt`. It never creates, replaces or clears a session.
+- **Erase hardening:** “Erase everything” also cancels the completion alarm explicitly (even if the OS had killed the timer service), in addition to clearing active + pending sessions, stopping the timer service, dismissing any lock overlay and cancelling all reminders. Clearing stays a separate erase-only native method — strict sessions have no pause/stop/cancel path anywhere else.
+- **Focused native tests:** Robolectric tests (`npm run test:android`, JVM only — no device needed) cover erase, the pending queue, reboot restore (expired / running / none) and idempotent acknowledgement; web tests cover the per-session log-then-acknowledge drain.
+
 ### What's new in v0.2.1
 
 - **“Erase everything” now really erases the Android focus state too:** it stops the running strict session, clears every queued completion, stops the foreground timer service, removes its notification, dismisses any visible lock overlay, cancels the completion alarm and cancels all scheduled reminders. Nothing can keep blocking after the app reports everything erased.
@@ -96,10 +102,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.2.1.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.2.1.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.2.1.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.2.1.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.2.1.apk`.
+1. Get `cadence-0.2.2.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.2.2.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.2.2.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.2.2.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.2.2.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
@@ -112,7 +118,8 @@ Requires Android 8.0+ (minSdk 26).
 npm install
 npm run dev            # web dev server at http://localhost:5173
 
-npm test               # 73 unit tests
+npm test               # web/unit tests (vitest)
+npm run test:android   # native Android focus-lifecycle tests (Robolectric, JVM)
 npm run build          # type-check + production web build
 npm run preview        # web/PWA preview at http://localhost:4173
 
@@ -147,6 +154,7 @@ src/                              React + TypeScript web layer (shared by PWA an
   components/SettingsSheet.tsx    reminders, exact alarms, permissions, backup, erase
   hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts
   hooks/useNativeFocusCompletion.ts  logs queued background-finished sessions (queue, any tab)
+  lib/pendingCompletions.ts       drain helper: log each session once, acknowledge individually
   lib/reminderPlan.ts             pure planner: items → scheduled notification list
   lib/nativeReminders.ts          LocalNotifications sync (channels, exact alarms)
   lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin
@@ -159,13 +167,17 @@ android/app/src/main/java/com/nightcookie3954/cadence/
   MainActivity.java               registers CadenceNativePlugin
   CadenceNativePlugin.java        Capacitor bridge (start/get focus state, permissions, blocklist)
   FocusSessionStore.java          native session + blocklist SharedPreferences
-  FocusSessionManager.java        strict lifecycle, channels, notifications, permission checks
+  FocusSessionManager.java        strict lifecycle, alarm scheduling, erase, boot restore, channels
   FocusTimerService.java          foreground service with live countdown notification
   FocusAlarmReceiver.java         exact completion backup for Doze
+  FocusBootReceiver.java          BOOT_COMPLETED / QUICKBOOT_POWERON session restore (never creates sessions)
   NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug (GPL-3.0)
+android/app/src/test/java/com/nightcookie3954/cadence/FocusLifecycleTest.java
+                                  Robolectric tests: erase, pending queue, boot restore, idempotent ack
 android/app/src/main/res/xml/accessibility_service_config.xml
 scripts/make-icons.mjs            PWA icons        scripts/make-android-assets.mjs  launcher icons + splash
 scripts/build-android.sh          web build → cap sync → signed APK
+scripts/test-android.sh           native JVM tests via Gradle (npm run test:android)
 ```
 
 ## Roadmap ideas

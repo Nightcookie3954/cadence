@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../store/AppStore';
 import { CadenceNative, isNativePlatform } from '../lib/cadenceNative';
 import type { FocusSession } from '../lib/focusSession';
+import { drainPendingCompletions } from '../lib/pendingCompletions';
 
 function toStudySession(s: FocusSession) {
   return {
@@ -38,12 +39,14 @@ export function useNativeFocusCompletion(): void {
       running = true;
       try {
         const state = await CadenceNative.getFocusState();
-        const pending = state.pendingCompletions ?? [];
-        for (const session of pending) {
-          if (cancelled) return;
-          dispatch({ type: 'logSession', session: toStudySession(session) });
-          await CadenceNative.acknowledgeCompletion({ id: session.id });
-        }
+        if (cancelled) return;
+        // Logs each session once (reducer dedupes by id) and acknowledges each
+        // one individually, oldest first. Stops at the first failed ack so the
+        // next pass can retry without losing the rest of the queue.
+        await drainPendingCompletions(state.pendingCompletions ?? [], {
+          log: (session) => dispatch({ type: 'logSession', session: toStudySession(session) }),
+          acknowledge: (id) => CadenceNative.acknowledgeCompletion({ id }),
+        });
       } catch {
         /* native bridge unavailable or still starting up — retry on next tick */
       } finally {

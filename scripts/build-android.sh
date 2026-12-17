@@ -30,7 +30,13 @@ echo "==> Building web bundle"
 npm run build
 
 echo "==> Syncing Capacitor Android project"
+# Start from a clean generated web-assets folder so stale/duplicate files never
+# get packaged into the APK (OneDrive/iCloud syncing can also leave "name 2.ext"
+# conflict copies behind, which Gradle rejects in resource folders).
+rm -rf android/app/src/main/assets/public
 npx cap sync android
+find android/app/src/main/assets/public android/capacitor-cordova-android-plugins \
+  -type f -name "* 2.*" -delete 2>/dev/null || true
 
 echo "==> Building release APK"
 (

@@ -1,5 +1,6 @@
 package com.nightcookie3954.cadence;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -28,6 +29,7 @@ final class FocusSessionManager {
     static final String CHANNEL_DONE = "cadence_focus_done";
 
     private static final int NOTIFICATION_ID_DONE = 0xCA03; // 51715
+    private static final int ALARM_REQUEST_CODE = 0xCA02;
     private static final Object LOCK = new Object();
 
     private FocusSessionManager() {}
@@ -103,9 +105,82 @@ final class FocusSessionManager {
                 now + durationMinutes * 60_000L
             );
             FocusSessionStore.writeActive(context, session);
+            // Schedule the backup completion alarm right away (the foreground
+            // service keeps it rescheduled as well once it starts).
+            scheduleCompletionAlarm(context, session.endsAt);
             Intent start = new Intent(context, FocusTimerService.class).setAction(FocusTimerService.ACTION_START);
             ContextCompat.startForegroundService(context, start);
             return session;
+        }
+    }
+
+    // --- completion alarm (backup wake-up so sessions end on time even in Doze) -----------
+
+    private static PendingIntent completionAlarmIntent(Context context) {
+        Intent intent = new Intent(context, FocusAlarmReceiver.class).setAction(FocusAlarmReceiver.ACTION_FOCUS_ALARM);
+        return PendingIntent.getBroadcast(
+            context.getApplicationContext(),
+            ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+    }
+
+    /** Schedules (or replaces) the completion wake-up at the session's end time. */
+    static void scheduleCompletionAlarm(Context context, long triggerAtMillis) {
+        try {
+            AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (alarmManager == null) return;
+            PendingIntent pendingIntent = completionAlarmIntent(context);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+            }
+        } catch (Exception ignored) {
+            // The foreground service's own Handler remains the primary timer.
+        }
+    }
+
+    /** Cancels the completion wake-up (session finished or erased). */
+    static void cancelCompletionAlarm(Context context) {
+        try {
+            AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (alarmManager != null) alarmManager.cancel(completionAlarmIntent(context));
+        } catch (Exception ignored) {
+            // nothing to cancel
+        }
+    }
+
+    /**
+     * Reboot recovery. Only ever restores the persisted active session — it
+     * never creates a new session and never replaces or clears pending
+     * completions.
+     *
+     * - Session already expired → moved into the pending queue and a completion
+     *   notification is posted.
+     * - Session still running → the completion alarm is rescheduled and the
+     *   foreground timer service is restarted.
+     */
+    static void restoreAfterBoot(Context context) {
+        synchronized (LOCK) {
+            FocusSessionStore.Session active = FocusSessionStore.readActive(context);
+            if (active == null) return;
+
+            if (System.currentTimeMillis() >= active.endsAt) {
+                completeIfDue(context);
+                return;
+            }
+
+            ensureChannels(context);
+            scheduleCompletionAlarm(context, active.endsAt);
+            try {
+                Intent start = new Intent(context, FocusTimerService.class).setAction(FocusTimerService.ACTION_START);
+                ContextCompat.startForegroundService(context, start);
+            } catch (Exception ignored) {
+                // Even if the OS refuses the foreground service, the alarm and
+                // the accessibility service still enforce the session.
+            }
         }
     }
 
@@ -162,6 +237,10 @@ final class FocusSessionManager {
             } catch (Exception ignored) {
                 // service not running — nothing to dismiss
             }
+
+            // Cancel the completion alarm explicitly as well: it may still be
+            // registered even if the foreground service was killed by the OS.
+            cancelCompletionAlarm(context);
 
             // Stops the foreground service (onDestroy removes its notification
             // and cancels its completion alarm).
