@@ -1,4 +1,12 @@
-import type { AppData, Item, Subject, StudySession, CompletionLog, Recurrence } from '../types';
+import type {
+  Achievement,
+  AppData,
+  Item,
+  Subject,
+  StudySession,
+  CompletionLog,
+  Recurrence,
+} from '../types';
 import { isDateStr, isValidTime } from './dates';
 
 export const STORAGE_KEY = 'cadence:v1';
@@ -12,6 +20,7 @@ export function emptyData(): AppData {
     completions: [],
     firedReminders: {},
     settings: { notificationsEnabled: true },
+    achievements: {},
   };
 }
 
@@ -121,6 +130,22 @@ export function sanitizeData(raw: unknown): AppData {
     }
   }
   const settingsRaw = (r.settings && typeof r.settings === 'object' ? r.settings : {}) as Record<string, unknown>;
+  const achievements: Record<string, Achievement> = {};
+  if (r.achievements && typeof r.achievements === 'object' && !Array.isArray(r.achievements)) {
+    for (const [id, raw] of Object.entries(r.achievements as Record<string, unknown>)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const a = raw as Record<string, unknown>;
+      const progress = Math.max(0, Math.min(100, Math.round(Number(a.progress) || 0)));
+      achievements[id] = {
+        id,
+        name: typeof a.name === 'string' ? a.name : id,
+        description: typeof a.description === 'string' ? a.description : '',
+        icon: typeof a.icon === 'string' ? a.icon : '🏆',
+        unlockedAt: typeof a.unlockedAt === 'string' ? a.unlockedAt : null,
+        progress,
+      };
+    }
+  }
   return {
     version: 1,
     items,
@@ -129,6 +154,7 @@ export function sanitizeData(raw: unknown): AppData {
     completions,
     firedReminders,
     settings: { notificationsEnabled: settingsRaw.notificationsEnabled !== false },
+    achievements,
   };
 }
 

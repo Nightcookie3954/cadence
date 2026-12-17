@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Item, ItemKind, TabId } from './types';
-import { AppProvider } from './store/AppStore';
+import { AppProvider, useApp } from './store/AppStore';
+import { AchievementToast } from './components/AchievementToast';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
 import { FocusView } from './components/FocusView';
 import { DeadlinesView } from './components/DeadlinesView';
 import { RecurringView } from './components/RecurringView';
+import { StatsView } from './components/StatsView';
 import { ItemModal } from './components/ItemModal';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Icon } from './components/Icons';
@@ -22,6 +24,7 @@ function CadenceApp() {
   const [modal, setModal] = useState<ModalState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { reminders, dismiss } = useReminderEngine();
+  const { achievementToasts, dismissAchievementToast } = useApp();
   // Logs Focus sessions that finished natively while Cadence was backgrounded
   // or showing another tab (no-op in the browser build).
   useNativeFocusCompletion();
@@ -51,6 +54,7 @@ function CadenceApp() {
           {tab === 'focus' ? <FocusView onOpenSettings={() => setSettingsOpen(true)} /> : null}
           {tab === 'deadlines' ? <DeadlinesView onAdd={openNewDeadline} onEditItem={editItem} /> : null}
           {tab === 'recurring' ? <RecurringView onAdd={openNewRecurring} onEditItem={editItem} /> : null}
+          {tab === 'stats' ? <StatsView /> : null}
         </main>
         <BottomNav tab={tab} onChange={setTab} />
       </div>
@@ -60,6 +64,13 @@ function CadenceApp() {
       ) : null}
 
       {settingsOpen ? <SettingsSheet onClose={closeSettings} /> : null}
+
+      {achievementToasts.length > 0 ? (
+        <AchievementToast
+          achievement={achievementToasts[0]}
+          onDismiss={() => dismissAchievementToast(achievementToasts[0].id)}
+        />
+      ) : null}
 
       {reminders.length > 0 ? (
         <div className="toast-stack" role="region" aria-label="Reminders">

@@ -61,6 +61,27 @@ export interface AppSettings {
   notificationsEnabled: boolean;
 }
 
+export interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  /** ISO timestamp when unlocked, or null while still locked. */
+  unlockedAt: string | null;
+  /** 0-100 progress toward unlocking. */
+  progress: number;
+}
+
+export interface Streaks {
+  dailyStreak: number;
+  dailyStreakStartDate: string | null;
+  dailyStreakBest: number;
+  weeklyStreak: number;
+  weeklyStreakStartDate: string | null;
+  weeklyStreakBest: number;
+  lastFocusDate: string | null;
+}
+
 export interface AppData {
   version: 1;
   items: Item[];
@@ -70,9 +91,10 @@ export interface AppData {
   /** Maps a reminder key (item + due date + offset) to when it was last fired. */
   firedReminders: Record<string, number>;
   settings: AppSettings;
+  achievements: Record<string, Achievement>;
 }
 
-export type TabId = 'today' | 'focus' | 'deadlines' | 'recurring';
+export type TabId = 'today' | 'focus' | 'deadlines' | 'recurring' | 'stats';
 
 export interface BackupFile {
   app: 'cadence';

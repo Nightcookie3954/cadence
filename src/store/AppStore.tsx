@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useReducer,
@@ -8,8 +9,17 @@ import {
   type Dispatch,
   type ReactNode,
 } from 'react';
-import type { AppData, AppSettings, CompletionLog, Item, StudySession, Subject } from '../types';
+import type {
+  Achievement,
+  AppData,
+  AppSettings,
+  CompletionLog,
+  Item,
+  StudySession,
+  Subject,
+} from '../types';
 import { loadData, saveData } from '../lib/storage';
+import { evaluateAchievements, newlyUnlocked } from '../lib/achievements';
 import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/recurrence';
 import { pruneFired } from '../lib/reminders';
@@ -22,7 +32,7 @@ export type AppAction =
   | { type: 'addSubject'; subject: Subject }
   | { type: 'renameSubject'; id: string; name: string }
   | { type: 'deleteSubject'; id: string }
-  | { type: 'logSession'; session: StudySession }
+  | { type: 'logSession'; session: StudySession; at?: string }
   | { type: 'deleteSession'; id: string }
   | { type: 'replaceAll'; data: AppData }
   | { type: 'markRemindersFired'; keys: string[]; at: number }
@@ -113,17 +123,26 @@ export function reducer(state: AppData, action: AppAction): AppData {
         subjects: state.subjects.filter((s) => s.id !== action.id),
       };
 
-    case 'logSession':
+    case 'logSession': {
       // Session ids come from the focus session, so a retried/duplicated native
       // completion can never log the same session twice.
       if (state.sessions.some((s) => s.id === action.session.id)) return state;
-      return { ...state, sessions: [...state.sessions, action.session] };
+      const next = { ...state, sessions: [...state.sessions, action.session] };
+      return {
+        ...next,
+        achievements: evaluateAchievements(next, action.at ?? new Date()),
+      };
+    }
 
-    case 'deleteSession':
-      return { ...state, sessions: state.sessions.filter((s) => s.id !== action.id) };
+    case 'deleteSession': {
+      const next = { ...state, sessions: state.sessions.filter((s) => s.id !== action.id) };
+      return { ...next, achievements: evaluateAchievements(next) };
+    }
 
-    case 'replaceAll':
-      return action.data;
+    case 'replaceAll': {
+      const now = new Date();
+      return { ...action.data, achievements: evaluateAchievements(action.data, now) };
+    }
 
     case 'markRemindersFired': {
       const firedReminders = { ...state.firedReminders };
@@ -140,14 +159,32 @@ interface AppContextValue {
   data: AppData;
   dispatch: Dispatch<AppAction>;
   storageOk: boolean;
+  achievementToasts: Achievement[];
+  dismissAchievementToast: (id: string) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [data, dispatch] = useReducer(reducer, undefined, loadData);
+  const [data, dispatch] = useReducer(reducer, undefined, () => {
+    const loaded = loadData();
+    // Fill in achievements earned before this version existed.
+    return { ...loaded, achievements: evaluateAchievements(loaded) };
+  });
   const [storageOk, setStorageOk] = useState(true);
+  const [achievementToasts, setAchievementToasts] = useState<Achievement[]>([]);
   const first = useRef(true);
+  const prevAchievements = useRef(data.achievements);
+  const suppressToasts = useRef(false);
+
+  const wrappedDispatch = useCallback<Dispatch<AppAction>>((action) => {
+    if (action.type === 'replaceAll') suppressToasts.current = true;
+    dispatch(action);
+  }, []);
+
+  const dismissAchievementToast = useCallback((id: string) => {
+    setAchievementToasts((queue) => queue.filter((a) => a.id !== id));
+  }, []);
 
   useEffect(() => {
     if (first.current) {
@@ -158,7 +195,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setStorageOk((prev) => (prev === ok ? prev : ok));
   }, [data]);
 
-  return <AppContext.Provider value={{ data, dispatch, storageOk }}>{children}</AppContext.Provider>;
+  useEffect(() => {
+    const prev = prevAchievements.current;
+    prevAchievements.current = data.achievements;
+    if (suppressToasts.current) {
+      suppressToasts.current = false;
+      return;
+    }
+    const unlocked = newlyUnlocked(prev, data.achievements);
+    if (unlocked.length > 0) {
+      setAchievementToasts((queue) => [...queue, ...unlocked]);
+    }
+  }, [data.achievements]);
+
+  return (
+    <AppContext.Provider
+      value={{ data, dispatch: wrappedDispatch, storageOk, achievementToasts, dismissAchievementToast }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
 }
 
 export function useApp(): AppContextValue {

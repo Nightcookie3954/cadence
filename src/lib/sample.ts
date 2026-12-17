@@ -117,5 +117,6 @@ export function buildSampleData(now: Date = new Date()): AppData {
     completions: [],
     firedReminders: {},
     settings: { notificationsEnabled: true },
+    achievements: {},
   };
 }

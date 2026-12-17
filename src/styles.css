@@ -1951,7 +1951,7 @@ select {
   width: min(calc(100% - 28px), 540px);
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   padding: 6px;
   border-radius: 26px;
@@ -2102,4 +2102,204 @@ select {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ==========================================================================
+   Stats, streaks & achievements
+   ========================================================================== */
+.streak-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.streak-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 14px 13px;
+}
+
+.streak-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.streak-emoji {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.streak-number {
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 590;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.streak-best {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.achievements-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+}
+
+.achievement-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(29, 42, 38, 0.07);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.achievement-badge.unlocked {
+  background: linear-gradient(160deg, #fffdf9 0%, #e9f2ec 100%);
+  border-color: rgba(47, 107, 94, 0.28);
+}
+
+.achievement-badge.locked {
+  background: #f1ede4;
+  box-shadow: none;
+}
+
+.achievement-badge.locked .badge-icon {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.achievement-badge.locked .badge-name,
+.achievement-badge.locked .badge-desc {
+  color: var(--ink-faint);
+}
+
+.badge-icon {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.badge-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.badge-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  flex: 1;
+}
+
+.badge-state {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--forest-2);
+}
+
+.badge-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.badge-progress-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(29, 42, 38, 0.1);
+  overflow: hidden;
+}
+
+.badge-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--forest-2);
+  transition: width 0.4s ease;
+}
+
+.badge-progress-label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.achievement-toast {
+  position: fixed;
+  right: 16px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(340px, calc(100% - 32px));
+  padding: 13px 12px 13px 14px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #2f6b5e, #357b88);
+  color: #fffdf9;
+  box-shadow: 0 14px 36px rgba(15, 26, 23, 0.32);
+  animation: toastIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.achievement-toast-icon {
+  flex: none;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.achievement-toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.achievement-toast-kicker {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.achievement-toast-name {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.achievement-toast-desc {
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+.achievement-toast-close {
+  flex: none;
+  color: inherit;
 }

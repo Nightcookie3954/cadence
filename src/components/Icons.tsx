@@ -23,7 +23,8 @@ export type IconName =
   | 'clock'
   | 'leaf'
   | 'note'
-  | 'lock';
+  | 'lock'
+  | 'chart';
 
 interface IconProps {
   name: IconName;
@@ -58,6 +59,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" />
       <path d="M7 21.5L3.5 18 7 14.5" />
       <path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M5 20V11" />
+      <path d="M12 20V4" />
+      <path d="M19 20v-6" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,

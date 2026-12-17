@@ -6,6 +6,7 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'focus', label: 'Focus', icon: 'focus' },
   { id: 'deadlines', label: 'Deadlines', icon: 'flag' },
   { id: 'recurring', label: 'Recurring', icon: 'repeat' },
+  { id: 'stats', label: 'Stats', icon: 'chart' },
 ];
 
 interface Props {
