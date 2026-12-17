@@ -5,6 +5,7 @@ import {
   getLast7Days,
   getOverallStats,
   getSubjectStats,
+  getWeekCompletions,
   getWeekSubjectBreakdown,
 } from './statistics';
 
@@ -50,6 +51,8 @@ describe('statistics', () => {
       bestDayMinutes: 0,
       bestDayOfWeek: null,
       activeDays: 0,
+      bestStartHour: null,
+      bestStartHourMinutes: 0,
     });
     expect(getSubjectStats(data, now)).toEqual([]);
     expect(getWeekSubjectBreakdown(data, now)).toEqual([]);
@@ -100,7 +103,49 @@ describe('statistics', () => {
       bestDayMinutes: 100,
       bestDayOfWeek: 'Tuesday',
       activeDays: 3,
+      bestStartHour: 9,
+      bestStartHourMinutes: 100,
     });
+  });
+
+  it('finds the peak start hour and counts completions in the current week', () => {
+    const data: AppData = {
+      ...dataWith([
+        session('2026-12-14', 9, 25, 'math', 'Maths', 's1'),
+        session('2026-12-15', 19, 50, 'math', 'Maths', 's2'),
+        session('2026-12-16', 19, 25, 'eng', 'English', 's3'),
+      ]),
+      completions: [
+        {
+          id: 'c1',
+          itemId: 'i1',
+          kind: 'deadline',
+          title: 'Essay',
+          dueDate: '2026-12-17',
+          completedAt: new Date(2026, 11, 17, 12).toISOString(),
+        },
+        {
+          id: 'c2',
+          itemId: 'i2',
+          kind: 'recurring',
+          title: 'Plants',
+          dueDate: '2026-12-17',
+          completedAt: new Date(2026, 11, 14, 8).toISOString(),
+        },
+        {
+          id: 'c3',
+          itemId: 'i3',
+          kind: 'recurring',
+          title: 'Plants',
+          dueDate: '2026-12-13',
+          completedAt: new Date(2026, 11, 13, 8).toISOString(), // last week
+        },
+      ],
+    };
+    const overall = getOverallStats(data);
+    expect(overall.bestStartHour).toBe(19);
+    expect(overall.bestStartHourMinutes).toBe(75);
+    expect(getWeekCompletions(data, now)).toEqual({ deadlines: 1, routines: 1, total: 2 });
   });
 
   it('returns the last 7 days ending today', () => {

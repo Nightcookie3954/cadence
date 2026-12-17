@@ -5,6 +5,7 @@ import {
   addDays,
   formatMinutes,
   formatShort,
+  pad2,
   startOfWeek,
   todayStr,
   toDateStr,
@@ -14,6 +15,7 @@ import {
   getLast7Days,
   getOverallStats,
   getSubjectStats,
+  getWeekCompletions,
   getWeekSubjectBreakdown,
 } from '../lib/statistics';
 import { AchievementsShelf } from './AchievementsShelf';
@@ -33,6 +35,7 @@ export function StatsView() {
   const subjectStats = useMemo(() => getSubjectStats(data), [data]);
   const last7 = useMemo(() => getLast7Days(data), [data]);
   const weekBreakdown = useMemo(() => getWeekSubjectBreakdown(data), [data]);
+  const weekCompletions = useMemo(() => getWeekCompletions(data), [data]);
   const achievements = useMemo(
     () =>
       Object.values(data.achievements).sort(
@@ -98,6 +101,25 @@ export function StatsView() {
               {overall.bestDayMinutes > 0
                 ? `${formatMinutes(overall.bestDayMinutes)} focused`
                 : 'Focus to find out'}
+            </span>
+          </article>
+          <article className="card overview-card">
+            <span className="overview-label">Best time</span>
+            <strong className="overview-value">
+              {overall.bestStartHour === null ? '—' : `${pad2(overall.bestStartHour)}:00`}
+            </strong>
+            <span className="overview-sub">
+              {overall.bestStartHourMinutes > 0
+                ? `${formatMinutes(overall.bestStartHourMinutes)} focused`
+                : 'Focus to find out'}
+            </span>
+          </article>
+          <article className="card overview-card">
+            <span className="overview-label">Done this week</span>
+            <strong className="overview-value">{weekCompletions.total}</strong>
+            <span className="overview-sub">
+              {weekCompletions.deadlines} {weekCompletions.deadlines === 1 ? 'deadline' : 'deadlines'} ·{' '}
+              {weekCompletions.routines} {weekCompletions.routines === 1 ? 'routine' : 'routines'}
             </span>
           </article>
         </div>

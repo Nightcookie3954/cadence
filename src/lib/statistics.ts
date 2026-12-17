@@ -1,6 +1,6 @@
 import type { AppData, StudySession } from '../types';
 import { addDays, startOfWeek, todayStr } from './dates';
-import { sessionDay } from './achievements';
+import { completionDay, sessionDay } from './achievements';
 
 const FALLBACK_COLOR = '#7d8a84';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -23,6 +23,15 @@ export interface OverallStats {
   bestDayMinutes: number;
   bestDayOfWeek: string | null;
   activeDays: number;
+  /** Local hour (0-23) with the most focus minutes, or null with no sessions. */
+  bestStartHour: number | null;
+  bestStartHourMinutes: number;
+}
+
+export interface WeekCompletionStats {
+  deadlines: number;
+  routines: number;
+  total: number;
 }
 
 export interface DailyPoint {
@@ -103,6 +112,8 @@ export function getOverallStats(data: AppData): OverallStats {
       bestDayMinutes: 0,
       bestDayOfWeek: null,
       activeDays: 0,
+      bestStartHour: null,
+      bestStartHourMinutes: 0,
     };
   }
 
@@ -110,14 +121,18 @@ export function getOverallStats(data: AppData): OverallStats {
   let bestSessionMinutes = 0;
   const byDay = new Map<string, number>();
   const byWeekday = new Map<number, number>();
+  const byHour = new Map<number, number>();
 
   for (const session of sessions) {
     totalMinutes += session.minutes;
     bestSessionMinutes = Math.max(bestSessionMinutes, session.minutes);
+    const started = new Date(session.startedAt);
     const day = sessionDay(session);
     byDay.set(day, (byDay.get(day) ?? 0) + session.minutes);
-    const weekday = new Date(session.startedAt).getDay();
+    const weekday = started.getDay();
     byWeekday.set(weekday, (byWeekday.get(weekday) ?? 0) + session.minutes);
+    const hour = started.getHours();
+    byHour.set(hour, (byHour.get(hour) ?? 0) + session.minutes);
   }
 
   let bestWeekday: number | null = null;
@@ -130,6 +145,16 @@ export function getOverallStats(data: AppData): OverallStats {
     }
   }
 
+  let bestStartHour: number | null = null;
+  let bestStartHourMinutes = 0;
+  for (let hour = 0; hour < 24; hour += 1) {
+    const minutes = byHour.get(hour) ?? 0;
+    if (minutes > bestStartHourMinutes) {
+      bestStartHourMinutes = minutes;
+      bestStartHour = hour;
+    }
+  }
+
   return {
     totalMinutes,
     totalSessions: sessions.length,
@@ -138,6 +163,8 @@ export function getOverallStats(data: AppData): OverallStats {
     bestDayMinutes: Math.max(0, ...byDay.values()),
     bestDayOfWeek: bestWeekday === null ? null : WEEKDAYS[bestWeekday],
     activeDays: byDay.size,
+    bestStartHour,
+    bestStartHourMinutes,
   };
 }
 
@@ -153,6 +180,25 @@ export function getLast7Days(data: AppData, now: Date = new Date()): DailyPoint[
     const day = addDays(today, i - 6);
     return { day, minutes: byDay.get(day) ?? 0 };
   });
+}
+
+/** Deadlines and routines ticked off in the current Monday-based week. */
+export function getWeekCompletions(
+  data: AppData,
+  now: Date = new Date(),
+): WeekCompletionStats {
+  const today = todayStr(now);
+  const weekStart = startOfWeek(today);
+  const weekEnd = addDays(weekStart, 6);
+  let deadlines = 0;
+  let routines = 0;
+  for (const completion of data.completions) {
+    const day = completionDay(completion);
+    if (!day || day < weekStart || day > weekEnd) continue;
+    if (completion.kind === 'recurring') routines += 1;
+    else deadlines += 1;
+  }
+  return { deadlines, routines, total: deadlines + routines };
 }
 
 /** Current Monday-based week's focus minutes grouped by subject. */
