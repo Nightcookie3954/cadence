@@ -5,6 +5,14 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.4.0
+
+- **Custom focus length:** pick 5–180 minutes and see when the session will end before starting. Presets (15/25/50 min) are still one tap away.
+- **Editable app blocklist:** Settings → Focus blocking → **Blocked apps** lets you choose which installed apps stay locked during Focus, reset to Unplug’s defaults, or add/remove a package by name. The list is stored locally with your data and included in backup export/import.
+- **More stats:** best start time of day and deadlines/routines finished this week.
+- **Cleaner settings:** `SettingsSheet` split into smaller panels under `components/settings/`.
+- **Small fixes:** task edit area is a real `<button>`, and the boot receiver now accepts only `BOOT_COMPLETED`, `QUICKBOOT_POWERON` or `MY_PACKAGE_REPLACED`.
+
 ### What's new in v0.3.0
 
 - **New Stats tab:** daily and weekly streaks (current + best), overall focus totals, last-7-days chart, current-week subject breakdown, and per-subject totals, session counts, this-week minutes and best day.
@@ -35,14 +43,14 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 | Tab | What it does |
 | --- | --- |
 | **Today** | Daily overview: focus minutes, what's due/overdue, next up, coming 7 days. |
-| **Focus** | Strict study timer per subject (15 / 25 / 50 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Weekly bar chart, per-subject breakdown, recent sessions. |
+| **Focus** | Strict study timer per subject (15 / 25 / 50 min, or custom 5–180 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Recent sessions; the weekly chart and subject breakdown live in Stats. |
 | **Deadlines** | One-off dated items grouped as Overdue / Today / Tomorrow / Next 7 days / Later, with Completed history. |
 | **Recurring** | Routines that roll to their next date when ticked off (daily / weekly / monthly / yearly, with intervals). |
-| **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, and 14 achievement badges with progress. |
+| **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, best start time, weekly completions, and 14 achievement badges with progress. |
 
 Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
 
-Settings (gear on Today) holds reminders, notification & exact-alarm permissions, Focus blocking permissions, backup export/import (JSON, photos included), sample data, and “erase everything”.
+Settings (gear on Today) holds reminders, notification & exact-alarm permissions, Focus blocking permissions, an editable blocked-apps list, backup export/import (JSON, photos included), sample data, and “erase everything”.
 
 ## Reminders you control
 
@@ -116,10 +124,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.3.0.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.3.0.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.3.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.3.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.3.0.apk`.
+1. Get `cadence-0.4.0.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.4.0.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.4.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.4.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.4.0.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
@@ -183,7 +191,11 @@ src/                              React + TypeScript web layer (shared by PWA an
   lib/achievements.ts             14 badge definitions, progress, streaks
   lib/statistics.ts               overall, per-subject and 7-day statistics
   components/ItemModal.tsx        deadline / routine editor incl. custom reminders
-  components/SettingsSheet.tsx    reminders, exact alarms, permissions, backup, erase
+  components/SettingsSheet.tsx    settings modal shell + notices
+  components/settings/RemindersPanel.tsx  reminders, notification + exact-alarm permissions
+  components/settings/BlockingPanel.tsx   Focus blocking permissions, battery, blocklist row
+  components/settings/BlocklistEditor.tsx app picker + package-name fallback
+  components/settings/DataPanel.tsx       backup export/import, samples, erase
   hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts
   hooks/useNativeFocusCompletion.ts  logs queued background-finished sessions (queue, any tab)
   lib/pendingCompletions.ts       drain helper: log each session once, acknowledge individually
@@ -191,18 +203,20 @@ src/                              React + TypeScript web layer (shared by PWA an
   lib/nativeReminders.ts          LocalNotifications sync (channels, exact alarms)
   lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin
   lib/unplugBlocklist.ts          Unplug's default blocked apps (12 packages)
+  lib/blocklist.ts                package-name validation + blocklist normalization
+  lib/focusDuration.ts            custom duration parsing (5-180 min) + end-time label
   lib/focusSession.ts             FocusSession type + web fallback persistence
   lib/{dates,recurrence,reminders,storage,photos,image,notifications,ids}.ts
   store/AppStore.tsx              reducer + context + localStorage persistence
   styles.css                      design tokens + all styles
 android/app/src/main/java/com/nightcookie3954/cadence/
   MainActivity.java               registers CadenceNativePlugin
-  CadenceNativePlugin.java        Capacitor bridge (start/get focus state, permissions, blocklist)
+  CadenceNativePlugin.java        Capacitor bridge (start/get focus state, permissions, blocklist, installed apps)
   FocusSessionStore.java          native session + blocklist SharedPreferences
   FocusSessionManager.java        strict lifecycle, alarm scheduling, erase, boot restore, channels
   FocusTimerService.java          foreground service with live countdown notification
   FocusAlarmReceiver.java         exact completion backup for Doze
-  FocusBootReceiver.java          BOOT_COMPLETED / QUICKBOOT_POWERON session restore (never creates sessions)
+  FocusBootReceiver.java          BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED restore (never creates sessions)
   NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug (GPL-3.0)
 android/app/src/test/java/com/nightcookie3954/cadence/FocusLifecycleTest.java
                                   Robolectric tests: erase, pending queue, boot restore, idempotent ack

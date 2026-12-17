@@ -762,6 +762,8 @@ select {
 .task-main {
   flex: 1;
   min-width: 0;
+  display: block;
+  text-align: left;
   cursor: pointer;
   border-radius: 8px;
 }
@@ -771,6 +773,7 @@ select {
 }
 
 .task-title {
+  display: block;
   font-size: 15.5px;
   font-weight: 600;
   line-height: 1.32;
@@ -787,6 +790,7 @@ select {
 }
 
 .task-note {
+  display: block;
   margin: 6px 0 0;
   font-size: 12.5px;
   line-height: 1.45;

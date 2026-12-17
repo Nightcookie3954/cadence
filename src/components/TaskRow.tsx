@@ -86,21 +86,14 @@ export function TaskRow({ item, today, onToggle, onEdit }: Props) {
       >
         <Icon name="check" size={15} strokeWidth={3} />
       </button>
-      <div
+      <button
+        type="button"
         className="task-main"
-        role="button"
-        tabIndex={0}
         aria-label={`Edit "${item.title}"`}
         onClick={() => onEdit(item)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onEdit(item);
-          }
-        }}
       >
-        <div className="task-title">{item.title}</div>
-        <div className="task-meta">
+        <span className="task-title">{item.title}</span>
+        <span className="task-meta">
           {statusPill ? <span className={statusPill.className}>{statusPill.label}</span> : null}
           {item.kind === 'recurring' && item.recurrence ? (
             <span className="pill pill-plain">
@@ -113,9 +106,9 @@ export function TaskRow({ item, today, onToggle, onEdit }: Props) {
               <Icon name="bell" size={13} strokeWidth={2} />
             </span>
           ) : null}
-        </div>
-        {item.notes && !done ? <p className="task-note">{item.notes}</p> : null}
-      </div>
+        </span>
+        {item.notes && !done ? <span className="task-note">{item.notes}</span> : null}
+      </button>
       {item.hasPhoto ? <PhotoThumb id={item.id} /> : null}
     </article>
   );

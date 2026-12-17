@@ -108,7 +108,7 @@ export function SettingsSheet({ onClose }: Props) {
         <DataPanel onError={onError} onMessage={onMessage} />
 
         <p className="about">
-          <strong>Cadence 0.3.0</strong> · local-only. No account, no server, no tracking. Your items, photos
+          <strong>Cadence 0.4.0</strong> · local-only. No account, no server, no tracking. Your items, photos
           and sessions live on this device — export a backup before switching phones or clearing app data.
           Focus blocking is adapted from Unplug (Nightcookie3954/Unplug, GPL-3.0).
         </p>

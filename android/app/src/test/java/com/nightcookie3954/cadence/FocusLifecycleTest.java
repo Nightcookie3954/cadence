@@ -379,4 +379,25 @@ public class FocusLifecycleTest {
         assertNotNull(shadowApp().getNextStartedService());
         assertEquals(running.endsAt, alarms().peekNextScheduledAlarm().triggerAtTime);
     }
+
+    @Test
+    public void bootReceiverIgnoresUnknownActions() {
+        FocusSessionStore.Session running = FocusSessionManager.startFocus(
+            app,
+            "spoof_1",
+            "sub_spoof",
+            "Maths",
+            "#2f6b5e",
+            10
+        );
+        assertNotNull(running);
+        drainStartedServices();
+        FocusSessionManager.cancelCompletionAlarm(app);
+
+        new FocusBootReceiver().onReceive(app, new Intent("com.example.UNKNOWN_ACTION"));
+
+        assertNull(shadowApp().getNextStartedService());
+        assertEquals(0, alarms().getScheduledAlarms().size());
+        assertNotNull(FocusSessionStore.readActive(app));
+    }
 }
