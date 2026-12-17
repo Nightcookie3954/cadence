@@ -3,7 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -58,7 +60,7 @@
         <receiver
             android:name=".FocusBootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
@@ -85,8 +87,9 @@
 
     <!-- Permissions -->
 
-    <!-- Local app assets only; Cadence makes no network calls with user data. -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- No INTERNET permission: the web bundle is loaded from local app assets
+         via Capacitor's in-memory WebViewAssetLoader, and Cadence makes no
+         network requests. -->
 
     <!-- Background reminders + completion / ongoing focus notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

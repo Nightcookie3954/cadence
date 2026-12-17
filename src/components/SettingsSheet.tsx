@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppData, BackupFile } from '../types';
 import { useApp } from '../store/AppStore';
-import { clearStoredData, emptyData, sanitizeData } from '../lib/storage';
+import { clearStoredData, emptyData } from '../lib/storage';
+import {
+  BackupTooLargeError,
+  MAX_BACKUP_BYTES,
+  parseBackupText,
+} from '../lib/backup';
 import { buildSampleData } from '../lib/sample';
 import { clearPhotos, getAllPhotos, replaceAllPhotos } from '../lib/photos';
 import { todayStr } from '../lib/dates';
@@ -245,29 +250,16 @@ export function SettingsSheet({ onClose }: Props) {
     setArmedErase(false);
     setArmedSample(false);
     try {
+      if (file.size > MAX_BACKUP_BYTES) throw new BackupTooLargeError();
       const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<BackupFile>;
-      if (!parsed || parsed.app !== 'cadence' || !parsed.data || typeof parsed.data !== 'object') {
-        throw new Error('shape');
-      }
-      const photos: Record<string, string> = {};
-      if (parsed.photos && typeof parsed.photos === 'object') {
-        for (const [id, value] of Object.entries(parsed.photos)) {
-          if (typeof value === 'string' && value.startsWith('data:image/')) photos[id] = value;
-        }
-      }
-      const clean = sanitizeData(parsed.data);
-      // Trust what actually exists in the backup: drop dangling photo flags.
-      clean.items = clean.items.map((it) => ({ ...it, hasPhoto: Boolean(photos[it.id]) }));
-      clean.firedReminders = {};
-      setPendingImport({
-        data: clean,
-        photos,
-        exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null,
-      });
-    } catch {
+      setPendingImport(parseBackupText(text));
+    } catch (err) {
       setPendingImport(null);
-      setError('That file does not look like a Cadence backup.');
+      setError(
+        err instanceof BackupTooLargeError
+          ? 'That backup is too large (32 MB limit).'
+          : 'That file does not look like a Cadence backup.',
+      );
     } finally {
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -726,7 +718,7 @@ export function SettingsSheet({ onClose }: Props) {
         </section>
 
         <p className="about">
-          <strong>Cadence 0.2.2</strong> · local-only. No account, no server, no tracking. Your items, photos
+          <strong>Cadence 0.2.3</strong> · local-only. No account, no server, no tracking. Your items, photos
           and sessions live on this device — export a backup before switching phones or clearing app data.
           Focus blocking is adapted from Unplug (Nightcookie3954/Unplug, GPL-3.0).
         </p>
