@@ -10,8 +10,11 @@ export interface NativeBlockingStatus {
 
 export interface NativeFocusState extends NativeBlockingStatus {
   active: FocusSession | null;
-  /** A session that finished while Cadence was in the background and still needs logging. */
-  pendingCompletion: FocusSession | null;
+  /**
+   * Finished sessions that still need logging, oldest first. A queue (not a
+   * single slot) so back-to-back completions can never replace each other.
+   */
+  pendingCompletions: FocusSession[];
 }
 
 export interface StartFocusOptions {
@@ -25,13 +28,30 @@ export interface StartFocusOptions {
 export interface CadenceNativePlugin {
   getFocusState(): Promise<NativeFocusState>;
   startFocus(options: StartFocusOptions): Promise<NativeFocusState & { session: FocusSession }>;
+  /** Removes one logged completion from the pending queue. */
   acknowledgeCompletion(options: { id: string }): Promise<void>;
+  /** Erase everything: stops the active session, queue, service and any lock overlay. */
+  clearFocusState(): Promise<void>;
   setBlockedPackages(options: { packages: string[] }): Promise<void>;
   openAccessibilitySettings(): Promise<void>;
   openOverlaySettings(): Promise<void>;
+  openAppSettings(): Promise<void>;
+  getBatteryStatus(): Promise<{ unrestricted: boolean }>;
+  requestIgnoreBatteryOptimizations(): Promise<void>;
 }
 
 export const CadenceNative = registerPlugin<CadenceNativePlugin>('CadenceNative');
+
+/** Fired after "Erase everything" cleared the native focus state. */
+export const FOCUS_RESET_EVENT = 'cadence:focus-reset';
+
+export function triggerFocusReset(): void {
+  try {
+    window.dispatchEvent(new Event(FOCUS_RESET_EVENT));
+  } catch {
+    /* ignore */
+  }
+}
 
 /** True inside the Android WebView (Capacitor), false in a normal browser / PWA. */
 export function isNativePlatform(): boolean {

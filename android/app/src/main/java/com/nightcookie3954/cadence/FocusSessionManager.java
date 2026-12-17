@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -117,9 +118,10 @@ final class FocusSessionManager {
     }
 
     /**
-     * Moves an expired active session to pending completion (so the web layer
-     * can log it) and posts the "Focus complete" notification. Safe to call
-     * from any thread / service; returns true when it completed a session.
+     * Moves an expired active session into the pending-completion queue (so
+     * the web layer can log it without ever replacing an earlier unlogged
+     * session) and posts the "Focus complete" notification. Safe to call from
+     * any thread / service; returns true when it completed a session.
      */
     static boolean completeIfDue(Context context) {
         synchronized (LOCK) {
@@ -127,19 +129,66 @@ final class FocusSessionManager {
             if (active == null) return false;
             if (System.currentTimeMillis() < active.endsAt) return false;
 
-            FocusSessionStore.writePending(context, active);
+            // Queue, never overwrite: back-to-back sessions can both be waiting.
+            FocusSessionStore.appendPending(context, active);
             FocusSessionStore.clearActive(context);
             postCompletionNotification(context, active);
             return true;
         }
     }
 
+    /** Removes one logged session from the pending queue (earlier/later entries stay). */
     static void acknowledgeCompletion(Context context, String id) {
         synchronized (LOCK) {
-            FocusSessionStore.Session pending = FocusSessionStore.readPending(context);
-            if (pending != null && pending.isSameId(id)) {
-                FocusSessionStore.clearPending(context);
+            FocusSessionStore.removePending(context, id);
+        }
+    }
+
+    /**
+     * "Erase everything" on Android: stops the running strict session, clears
+     * every pending completion, dismisses the ongoing timer notification and
+     * asks the accessibility service to take down any visible lock overlay.
+     * After this returns, nothing is left that could keep blocking apps.
+     */
+    static void clearFocusState(Context context) {
+        synchronized (LOCK) {
+            FocusSessionStore.clearAllSessions(context);
+
+            // Tell a currently visible "No time left" overlay to disappear now.
+            try {
+                Intent intent = new Intent(NoTimeLeftAccessibilityService.ACTION_CLEAR_FOCUS);
+                intent.setPackage(context.getPackageName());
+                context.sendBroadcast(intent);
+            } catch (Exception ignored) {
+                // service not running — nothing to dismiss
             }
+
+            // Stops the foreground service (onDestroy removes its notification
+            // and cancels its completion alarm).
+            try {
+                context.stopService(new Intent(context, FocusTimerService.class));
+            } catch (Exception ignored) {
+                // service not running
+            }
+
+            // Remove any "Focus complete" notification left on the shade.
+            try {
+                NotificationManager nm = context.getSystemService(NotificationManager.class);
+                if (nm != null) nm.cancel(NOTIFICATION_ID_DONE);
+            } catch (Exception ignored) {
+                // ignore
+            }
+        }
+    }
+
+    /** True when Android lets Cadence ignore battery optimizations (recommended on ColorOS etc.). */
+    static boolean isIgnoringBatteryOptimizations(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+        } catch (Exception e) {
+            return false;
         }
     }
 

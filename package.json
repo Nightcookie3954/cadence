@@ -1,7 +1,7 @@
 {
   "name": "cadence",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Cadence — local-only deadlines, recurring routines, strict focus sessions, and Unplug-style app blocking. Android + web PWA.",
   "scripts": {

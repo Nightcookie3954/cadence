@@ -3,6 +3,7 @@ package com.nightcookie3954.cadence;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -10,6 +11,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -86,6 +88,17 @@ public class CadenceNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * "Erase everything": clears the running Focus session, every pending
+     * completion, stops the timer service and dismisses any lock overlay, so
+     * no blocking can continue after the app reports everything erased.
+     */
+    @PluginMethod
+    public void clearFocusState(PluginCall call) {
+        FocusSessionManager.clearFocusState(getContext());
+        call.resolve();
+    }
+
     @PluginMethod
     public void openAccessibilitySettings(PluginCall call) {
         try {
@@ -121,16 +134,76 @@ public class CadenceNativePlugin extends Plugin {
         }
     }
 
+    /** Opens Android's App info screen for Cadence (auto-launch / battery / permissions). */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context context = getContext();
+        try {
+            Intent intent = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + context.getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open app settings", e);
+        }
+    }
+
+    /** Whether Android currently lets Cadence ignore battery optimizations. */
+    @PluginMethod
+    public void getBatteryStatus(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("unrestricted", FocusSessionManager.isIgnoringBatteryOptimizations(getContext()));
+        call.resolve(out);
+    }
+
+    /** Asks Android to let Cadence run unrestricted in the background (important on ColorOS etc.). */
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        Context context = getContext();
+        try {
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                FocusSessionManager.isIgnoringBatteryOptimizations(context)
+            ) {
+                call.resolve();
+                return;
+            }
+            Intent intent = new Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + context.getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(fallback);
+                call.resolve();
+            } catch (Exception e2) {
+                call.reject("Could not open battery optimization settings", e2);
+            }
+        }
+    }
+
     /** Ends an expired session first, then reports the native state. */
     private JSObject buildState() {
         Context context = getContext();
         FocusSessionManager.completeIfDue(context);
         FocusSessionStore.Session active = FocusSessionStore.readActive(context);
-        FocusSessionStore.Session pending = FocusSessionStore.readPending(context);
+
+        JSONArray pending = new JSONArray();
+        for (FocusSessionStore.Session s : FocusSessionStore.readPendingList(context)) {
+            pending.put(s.toJson());
+        }
 
         JSObject out = new JSObject();
         out.put("active", active != null ? active.toJson() : JSONObject.NULL);
-        out.put("pendingCompletion", pending != null ? pending.toJson() : JSONObject.NULL);
+        out.put("pendingCompletions", pending);
         out.put("accessibilityEnabled", FocusSessionManager.isAccessibilityServiceEnabled(context));
         out.put("overlayAllowed", FocusSessionManager.canDrawOverlays(context));
         return out;

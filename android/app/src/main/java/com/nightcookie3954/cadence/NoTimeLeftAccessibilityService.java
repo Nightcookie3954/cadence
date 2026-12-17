@@ -1,7 +1,10 @@
 package com.nightcookie3954.cadence;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -22,6 +25,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.core.content.ContextCompat;
 import java.util.Locale;
 
 /**
@@ -40,9 +44,21 @@ import java.util.Locale;
  */
 public class NoTimeLeftAccessibilityService extends AccessibilityService {
 
+    static final String ACTION_CLEAR_FOCUS = "com.nightcookie3954.cadence.action.CLEAR_FOCUS";
+
     private static final String TAG = "CadenceNoTimeLeft";
     private static final long OVERLAY_DURATION_MS = 2800L;
     private static final long BLOCK_DEBOUNCE_MS = 1200L;
+
+    /** Sent by "Erase everything" so a visible focus lock disappears immediately. */
+    private final BroadcastReceiver clearReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent != null && ACTION_CLEAR_FOCUS.equals(intent.getAction())) {
+                removeOverlay();
+            }
+        }
+    };
 
     private WindowManager windowManager;
     private View overlayView;
@@ -63,6 +79,16 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         FocusSessionManager.ensureChannels(this);
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                clearReceiver,
+                new IntentFilter(ACTION_CLEAR_FOCUS),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            );
+        } catch (Exception e) {
+            Log.e(TAG, "Could not register the focus-reset receiver", e);
+        }
     }
 
     @Override
@@ -368,6 +394,11 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
     @Override
     public void onDestroy() {
         removeOverlay();
+        try {
+            unregisterReceiver(clearReceiver);
+        } catch (Exception ignored) {
+            // receiver was never registered
+        }
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

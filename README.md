@@ -3,8 +3,13 @@
 A calm, local-only app for **deadlines**, **recurring life admin**, and **strict study sessions** — now with an Android app that schedules real background reminders and blocks distracting apps while you focus.
 
 - No account, no server, no tracking. Everything stays on your phone.
-- **Android app** (Capacitor): background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking.
-- **Web / PWA**: the same UI as an installable offline web app (reminders only while open; no app blocking).
+- **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
+
+### What's new in v0.2.1
+
+- **“Erase everything” now really erases the Android focus state too:** it stops the running strict session, clears every queued completion, stops the foreground timer service, removes its notification, dismisses any visible lock overlay, cancels the completion alarm and cancels all scheduled reminders. Nothing can keep blocking after the app reports everything erased.
+- **Pending completions are a queue, not a single slot:** finishing sessions back-to-back can no longer overwrite an earlier unlogged session. Each finished session is logged and acknowledged individually (oldest first), and a legacy single pending completion from v0.2.0 is migrated automatically.
+- **ColorOS / OxygenOS / MIUI friendliness:** new Settings rows for **Background reliability** (one-tap battery-optimization exemption) and **ColorOS / OEM auto-launch** (opens App info for background activity / auto-launch / restricted settings).
 
 ## The modules
 
@@ -69,18 +74,35 @@ Open Cadence → **Settings** (gear on Today) — every permission below is also
 | **Alarms & reminders** (exact alarms) | Settings → Exact reminder timing → Allow (Android 12+) | Fires reminders at the exact minute you chose. Optional: if skipped, reminders still arrive as inexact alarms and may be delayed. |
 | **Cadence focus blocker** (Accessibility) | Settings → Focus blocking → Accessibility service → Enable → toggle **Cadence focus blocker** on | Sees which app is open during Focus and returns blocked apps home. On Android 13+ sideloaded apps: first open **Settings → Apps → Cadence → three-dot menu → Allow restricted settings**, otherwise the toggle is greyed out. |
 | **Display over other apps** | Settings → Focus blocking → Display over other apps → Allow | Draws the full-screen “No time left” lock over blocked apps. |
-| *(Optional)* **Battery: Unrestricted** | Android Settings → Apps → Cadence → Battery → Unrestricted | Helps aggressive phone makers (Xiaomi, Samsung, OnePlus…) keep the focus timer and accessibility service alive in the background. |
+| **Background reliability** | Cadence Settings → Focus blocking → Background reliability → **Allow** (one-tap “ignore battery optimizations” dialog); also allow background activity and auto-launch from **App info** | Keeps the focus timer, completion alarm and accessibility service alive on aggressive phones, especially **ColorOS** (OPPO / OnePlus / Realme). |
 
 Unlike Unplug, **Usage Access is not needed** — Cadence blocks based on the running Focus timer, not on measured daily usage.
+
+### ColorOS (OPPO / OnePlus / Realme) setup — recommended
+
+ColorOS kills background apps aggressively unless you whitelist them. Do all of these once after installing; exact menu names vary slightly by ColorOS version:
+
+1. **Battery unrestricted:** Cadence → Settings → Focus blocking → **Background reliability → Allow** and accept the system dialog. If no dialog appears, go to Android Settings → Battery → Battery optimization (or “More settings”) → Cadence → **Don’t optimize**, and in App info → Battery → **Allow background activity**.
+2. **Auto-launch:** open ColorOS **Phone Manager → App launch** (or Android Settings → Apps → Auto-launch / Startup manager) → find **Cadence** → allow **Auto-launch** and **Background activity**.
+3. **Lock in recent apps:** open the recent-apps view, tap the **⋮** on the Cadence card → **Lock**. Locked apps survive “Clear all”.
+4. **Accessibility:** Android Settings → Additional settings → Accessibility → Downloaded apps → **Cadence focus blocker** → On. On Android 13+ ColorOS: first open Cadence **App info → ⋮ → Allow restricted settings** (otherwise the accessibility toggle is greyed out).
+5. **Display over other apps:** Android Settings → Apps → Special app access → Display over other apps → **Cadence** → Allow. (Some ColorOS builds put this under Privacy → Permission manager → Display over other apps.)
+6. **Alarms & reminders:** Android Settings → Apps → Special app access → Alarms & reminders → **Cadence** → Allow (exact reminders and the backup end-of-session wake-up).
+7. **Notifications:** allow notifications for Cadence (Cadence Settings → Phone notifications → Allow), including lock-screen notifications if you want reminders while the screen is off.
+
+Nothing in the blocking logic depends on the Cadence UI staying open: blocking is driven by the system-bound accessibility service reading the persistent session store, the timer by a foreground service plus an alarm. If ColorOS still clears the foreground service, the accessibility service and the alarm reconcile the session at its end time and the next open of Cadence logs it.
 
 Accessibility services show Android’s standard warning (“can read all screen content…”). Cadence’s service only uses window-state events to see which package is in front and filters Back/Home while its lock is showing; it never reads screen text, keystrokes, or sends anything anywhere (the app has no server).
 
 ## Install the APK
 
-1. On your phone, open the latest **Releases** page of this repository and download `cadence-0.2.0.apk`, or copy `releases/cadence-0.2.0.apk` from this project.
-2. Open the file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
+1. Get `cadence-0.2.1.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.2.1.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.2.1.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.2.1.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.2.1.apk`.
+2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
-4. Open **Cadence**, then grant the permissions above from **Settings** inside the app.
+4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
 
 Requires Android 8.0+ (minSdk 26).
 
@@ -124,6 +146,7 @@ src/                              React + TypeScript web layer (shared by PWA an
   components/ItemModal.tsx        deadline / routine editor incl. custom reminders
   components/SettingsSheet.tsx    reminders, exact alarms, permissions, backup, erase
   hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts
+  hooks/useNativeFocusCompletion.ts  logs queued background-finished sessions (queue, any tab)
   lib/reminderPlan.ts             pure planner: items → scheduled notification list
   lib/nativeReminders.ts          LocalNotifications sync (channels, exact alarms)
   lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin

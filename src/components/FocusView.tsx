@@ -21,6 +21,7 @@ import {
 } from '../lib/focusSession';
 import {
   CadenceNative,
+  FOCUS_RESET_EVENT,
   isNativePlatform,
   type NativeBlockingStatus,
   type NativeFocusState,
@@ -157,7 +158,8 @@ export function FocusView({ onOpenSettings }: Props) {
         accessibilityEnabled: state.accessibilityEnabled,
         overlayAllowed: state.overlayAllowed,
       });
-      if (state.pendingCompletion) completeSession(state.pendingCompletion);
+      // Log every queued completion (oldest first); none can overwrite another.
+      for (const pending of state.pendingCompletions ?? []) completeSession(pending);
       setSession(state.active);
       if (state.active) setNow(Date.now());
     },
@@ -190,7 +192,8 @@ export function FocusView({ onOpenSettings }: Props) {
     };
   }, [applyNativeState, completeSession]);
 
-  // On Android, pick up completions that happened while Cadence was backgrounded.
+  // On Android, pick up completions that happened while Cadence was backgrounded,
+  // and react immediately when "Erase everything" clears the native focus state.
   useEffect(() => {
     if (!isNative) return;
     const refresh = () => {
@@ -199,11 +202,21 @@ export function FocusView({ onOpenSettings }: Props) {
         .then(applyNativeState)
         .catch(() => {});
     };
+    const onReset = () => {
+      finalizingRef.current = null;
+      setJustFinished(null);
+      setStartError(null);
+      CadenceNative.getFocusState()
+        .then(applyNativeState)
+        .catch(() => setSession(null));
+    };
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
+    window.addEventListener(FOCUS_RESET_EVENT, onReset);
     return () => {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener(FOCUS_RESET_EVENT, onReset);
     };
   }, [applyNativeState]);
 
@@ -225,7 +238,7 @@ export function FocusView({ onOpenSettings }: Props) {
     if (isNative) {
       CadenceNative.getFocusState()
         .then((state) => {
-          if (state.pendingCompletion) {
+          if ((state.pendingCompletions ?? []).length > 0) {
             applyNativeState(state);
             return;
           }

@@ -23,6 +23,7 @@ import {
 import {
   CadenceNative,
   isNativePlatform,
+  triggerFocusReset,
   type NativeBlockingStatus,
 } from '../lib/cadenceNative';
 import { UNPLUG_BLOCKED_APP_NAMES, UNPLUG_BLOCKED_PACKAGES } from '../lib/unplugBlocklist';
@@ -59,6 +60,7 @@ export function SettingsSheet({ onClose }: Props) {
     accessibilityEnabled: false,
     overlayAllowed: false,
   });
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState<boolean | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,6 +88,12 @@ export function SettingsSheet({ onClose }: Props) {
       });
     } catch {
       /* status refresh is best-effort */
+    }
+    try {
+      const battery = await CadenceNative.getBatteryStatus();
+      setBatteryUnrestricted(Boolean(battery.unrestricted));
+    } catch {
+      /* keep previous battery status */
     }
   }, []);
 
@@ -181,6 +189,24 @@ export function SettingsSheet({ onClose }: Props) {
       await CadenceNative.openOverlaySettings();
     } catch {
       setError('Could not open the “Display over other apps” screen. Open it manually in Android settings.');
+    }
+  };
+
+  const allowBackground = async () => {
+    setError(null);
+    try {
+      await CadenceNative.requestIgnoreBatteryOptimizations();
+    } catch {
+      setError('Could not open battery settings. Open Android Settings → Apps → Cadence → Battery manually.');
+    }
+  };
+
+  const openAppInfo = async () => {
+    setError(null);
+    try {
+      await CadenceNative.openAppSettings();
+    } catch {
+      setError('Could not open App info. Open Android Settings → Apps → Cadence manually.');
     }
   };
 
@@ -295,7 +321,21 @@ export function SettingsSheet({ onClose }: Props) {
       return;
     }
     setBusy(true);
+    let nativeCleared = true;
     try {
+      // Android first: stop the running Focus session, clear every pending
+      // completion, remove the timer notification, dismiss any lock overlay and
+      // cancel scheduled reminders. Without this an active session could keep
+      // blocking apps even after the web data reports "everything erased".
+      if (isNative) {
+        try {
+          await cancelNativeReminders();
+          await CadenceNative.clearFocusState();
+          triggerFocusReset();
+        } catch {
+          nativeCleared = false;
+        }
+      }
       await clearPhotos();
       clearStoredData();
       try {
@@ -304,11 +344,17 @@ export function SettingsSheet({ onClose }: Props) {
       } catch {
         /* ignore */
       }
-      if (isNative) void cancelNativeReminders();
       dispatch({ type: 'replaceAll', data: emptyData() });
       setArmedErase(false);
       setPendingImport(null);
-      setMessage('Everything erased. You are back to a clean slate.');
+      if (nativeCleared) {
+        setMessage('Everything erased. You are back to a clean slate.');
+      } else {
+        setMessage(null);
+        setError(
+          'Cadence data was erased, but the Android focus session could not be cleared. Force-close Cadence and try again.',
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -492,11 +538,47 @@ export function SettingsSheet({ onClose }: Props) {
                   </button>
                 )}
               </div>
+              <div className="settings-row">
+                <span className="settings-icon" aria-hidden="true">
+                  <Icon name="clock" size={18} />
+                </span>
+                <div className="settings-text">
+                  <strong>Background reliability</strong>
+                  <small>
+                    {batteryUnrestricted === true
+                      ? 'Unrestricted — Android lets Cadence keep the focus timer and lock running.'
+                      : 'On ColorOS, OnePlus, Xiaomi and similar phones, allow unrestricted battery so Focus is not stopped in the background.'}
+                  </small>
+                </div>
+                {batteryUnrestricted === true ? (
+                  <span className="badge-ok">On</span>
+                ) : (
+                  <button type="button" className="btn btn-small btn-soft" onClick={() => void allowBackground()}>
+                    Allow
+                  </button>
+                )}
+              </div>
+              <div className="settings-row">
+                <span className="settings-icon" aria-hidden="true">
+                  <Icon name="sparkle" size={18} />
+                </span>
+                <div className="settings-text">
+                  <strong>ColorOS / OEM auto-launch</strong>
+                  <small>
+                    If Focus still stops in the background, open App info and allow background activity /
+                    auto-launch, and lock Cadence in the recent-apps screen.
+                  </small>
+                </div>
+                <button type="button" className="btn btn-small btn-soft" onClick={() => void openAppInfo()}>
+                  App info
+                </button>
+              </div>
               <p className="settings-note">
                 During a Focus session, strict mode can’t be paused, stopped or cancelled. These{' '}
                 {UNPLUG_BLOCKED_PACKAGES.length} apps — the same apps Unplug blocks by default — are locked
                 until the timer ends: {UNPLUG_BLOCKED_APP_NAMES.join(', ')}. The lock turns off
-                automatically when the session finishes.
+                automatically when the session finishes. “Erase everything” also stops any running Focus
+                session and clears its pending logs on Android.
               </p>
             </div>
           </section>
@@ -644,7 +726,7 @@ export function SettingsSheet({ onClose }: Props) {
         </section>
 
         <p className="about">
-          <strong>Cadence 0.2</strong> · local-only. No account, no server, no tracking. Your items, photos
+          <strong>Cadence 0.2.1</strong> · local-only. No account, no server, no tracking. Your items, photos
           and sessions live on this device — export a backup before switching phones or clearing app data.
           Focus blocking is adapted from Unplug (Nightcookie3954/Unplug, GPL-3.0).
         </p>
