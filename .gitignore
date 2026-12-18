@@ -5,6 +5,7 @@ releases/
 
 # macOS / logs
 .DS_Store
+* 2.*
 *.local
 *.log
 
