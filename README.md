@@ -8,7 +8,6 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 ### What's new in v0.4.2
 
 - **Swipeable tabs and sliding pages:** drag the bottom nav bubble or swipe anywhere on the page to change tabs. The current and next page slide together under your finger, then snap cleanly into place.
-- **Phone emulator script:** `npm run android:emu` boots the `cadence_phone` emulator, installs the latest APK and opens Cadence.
 - **Reliable APK updates:** the Android app no longer registers a service worker, so reinstalling an updated APK never serves a stale cached bundle.
 
 ### What's new in v0.4.1
