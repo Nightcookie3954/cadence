@@ -154,14 +154,13 @@ Requires Android 8.0+ (minSdk 26).
 
 ### Releases and phone updates
 
-Releases are built by `.github/workflows/release.yml` when a version tag matching `v*` is pushed. The tag must equal `v` + `package.json`'s version, and `versionCode` in `android/app/build.gradle` must be higher than the previous release tag. The workflow runs tests, builds the signed APK and publishes a GitHub prerelease with `cadence-<version>.apk` attached.
+Releases are built and published locally with the Android SDK and signing keystore in place:
 
-Add these GitHub Actions secrets:
-
-- `ANDROID_KEYSTORE_BASE64`: `base64 < android/cadence-release.jks | tr -d '\n' | gh secret set ANDROID_KEYSTORE_BASE64`
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
+1. Update `package.json` and `android/app/build.gradle` (`versionName` + a higher `versionCode`).
+2. Run `npm test` and `bash scripts/build-android.sh` to produce `releases/cadence-<version>.apk`.
+3. Commit, tag `v<version>` and push `main` plus the tag.
+4. Publish the prerelease with the APK attached:
+   `gh release create v<version> releases/cadence-<version>.apk --title "Cadence v<version> — Android APK" --prerelease`
 
 Download the APK from the latest GitHub Release and install it over the existing app.
 
