@@ -3,7 +3,6 @@ import type { AppData } from '../../types';
 import { useApp } from '../../store/AppStore';
 import { clearStoredData, emptyData } from '../../lib/storage';
 import { BackupTooLargeError, MAX_BACKUP_BYTES, parseBackupText } from '../../lib/backup';
-import { buildSampleData } from '../../lib/sample';
 import { clearPhotos, getAllPhotos, replaceAllPhotos } from '../../lib/photos';
 import { todayStr } from '../../lib/dates';
 import { CadenceNative, isNativePlatform, triggerFocusReset } from '../../lib/cadenceNative';
@@ -32,7 +31,6 @@ export function DataPanel({ onError, onMessage }: Props) {
   const [busy, setBusy] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [armedErase, setArmedErase] = useState(false);
-  const [armedSample, setArmedSample] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onExport = async () => {
@@ -67,7 +65,6 @@ export function DataPanel({ onError, onMessage }: Props) {
     if (!file) return;
     onMessage(null);
     setArmedErase(false);
-    setArmedSample(false);
     try {
       if (file.size > MAX_BACKUP_BYTES) throw new BackupTooLargeError();
       const text = await file.text();
@@ -99,36 +96,9 @@ export function DataPanel({ onError, onMessage }: Props) {
     }
   };
 
-  const loadSampleNow = async () => {
-    setBusy(true);
-    try {
-      await clearPhotos();
-      dispatch({ type: 'replaceAll', data: buildSampleData() });
-      setArmedSample(false);
-      setPendingImport(null);
-      setArmedErase(false);
-      onMessage('Sample data loaded. Have a look around — erase it whenever you like.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onLoadSample = async () => {
-    if (!armedSample) {
-      if (data.items.length === 0 && data.sessions.length === 0) {
-        await loadSampleNow();
-      } else {
-        setArmedSample(true);
-      }
-      return;
-    }
-    await loadSampleNow();
-  };
-
   const onErase = async () => {
     if (!armedErase) {
       setArmedErase(true);
-      setArmedSample(false);
       return;
     }
     setBusy(true);
@@ -243,26 +213,6 @@ export function DataPanel({ onError, onMessage }: Props) {
             </div>
           </div>
         ) : null}
-
-        <button
-          type="button"
-          className={`settings-action${armedSample ? ' armed' : ''}`}
-          onClick={() => void onLoadSample()}
-          disabled={busy}
-        >
-          <span className="settings-icon" aria-hidden="true">
-            <Icon name="sparkle" size={18} />
-          </span>
-          <span className="settings-text">
-            <strong>{armedSample ? 'Tap again to replace with samples' : 'Load sample data'}</strong>
-            <small>
-              {armedSample
-                ? 'Your current items and sessions will be replaced.'
-                : 'A ready-made week to explore the app.'}
-            </small>
-          </span>
-          <Icon name="chevron" size={16} className="settings-chevron" />
-        </button>
 
         <button
           type="button"

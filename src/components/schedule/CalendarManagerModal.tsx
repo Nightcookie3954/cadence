@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Calendar } from '../../types';
 import { useApp } from '../../store/AppStore';
 import { newId } from '../../lib/ids';
@@ -55,7 +56,7 @@ export function CalendarManagerModal({ onClose }: Props) {
     setConfirmDeleteId(null);
   };
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       onMouseDown={(e) => {
@@ -176,6 +177,7 @@ export function CalendarManagerModal({ onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   Calendar,
   CalendarEvent,
@@ -320,7 +321,7 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
 
   const heading = editing ? 'Edit event' : 'New event';
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       onMouseDown={(e) => {
@@ -682,6 +683,7 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

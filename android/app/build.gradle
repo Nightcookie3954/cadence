@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId "com.nightcookie3954.cadence"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 9
+        versionCode 13
         versionName "0.4.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

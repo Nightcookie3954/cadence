@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { StudySession, Subject } from '../../types';
 import { newId } from '../../lib/ids';
 import { Icon } from '../Icons';
@@ -92,7 +93,7 @@ export function SubjectSheet({ mode, subjects, sessions, onClose, onNew, onAdd, 
     setArmedDeleteId(null);
   };
 
-  return (
+  return createPortal(
     <div
       className="sheet-backdrop"
       onMouseDown={(e) => {
@@ -217,6 +218,7 @@ export function SubjectSheet({ mode, subjects, sessions, onClose, onNew, onAdd, 
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

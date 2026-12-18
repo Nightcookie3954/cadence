@@ -62,7 +62,7 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 
 Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
 
-Settings (gear on Today) holds reminders, notification & exact-alarm permissions, Focus blocking permissions, an editable blocked-apps list, backup export/import (JSON, photos included), sample data, and “erase everything”.
+Settings (gear on Today) holds reminders, notification & exact-alarm permissions, Focus blocking permissions, an editable blocked-apps list, backup export/import (JSON, photos included), and “erase everything”.
 
 ## Reminders you control
 
@@ -221,7 +221,7 @@ src/                              React + TypeScript web layer (shared by PWA an
   components/settings/RemindersPanel.tsx  reminders, notification + exact-alarm permissions
   components/settings/BlockingPanel.tsx   Focus blocking permissions, battery, blocklist row
   components/settings/BlocklistEditor.tsx app picker + package-name fallback
-  components/settings/DataPanel.tsx       backup export/import, samples, erase
+  components/settings/DataPanel.tsx       backup export/import, erase
   hooks/useReminderEngine.ts      web checks + Android sync + live notification toasts
   hooks/useNativeFocusCompletion.ts  logs queued background-finished sessions (queue, any tab)
   lib/pendingCompletions.ts       drain helper: log each session once, acknowledge individually

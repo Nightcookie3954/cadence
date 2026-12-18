@@ -49,6 +49,71 @@ describe('calendar/event storage migration', () => {
     expect(clean.settings.notificationsEnabled).toBe(false);
   });
 
+  it('drops old built-in sample tasks, events, sessions and subjects on load', () => {
+    const clean = sanitizeData({
+      version: 1,
+      items: [
+        makeItem({ id: 'sample_essay', title: 'History essay' }),
+        makeItem({ id: 'item_kept', title: 'Mine' }),
+      ],
+      subjects: [
+        { id: 'sample_sub', name: 'Sample', color: '#2f6b5e', createdAt: ISO },
+        { id: 'sub_mine', name: 'Maths', color: '#2f6b5e', createdAt: ISO },
+      ],
+      sessions: [
+        {
+          id: 'sample_s_0',
+          subjectId: 'sample_sub',
+          subjectName: 'Sample',
+          minutes: 25,
+          startedAt: ISO,
+          endedAt: ISO,
+        },
+        {
+          id: 'sess_mine',
+          subjectId: 'sub_mine',
+          subjectName: 'Maths',
+          minutes: 25,
+          startedAt: ISO,
+          endedAt: ISO,
+        },
+      ],
+      completions: [
+        {
+          id: 'done_sample',
+          itemId: 'sample_essay',
+          kind: 'deadline',
+          title: 'History essay',
+          dueDate: '2026-12-17',
+          completedAt: ISO,
+        },
+        {
+          id: 'done_mine',
+          itemId: 'item_kept',
+          kind: 'deadline',
+          title: 'Mine',
+          dueDate: '2026-12-17',
+          completedAt: ISO,
+        },
+      ],
+      firedReminders: {
+        'sample_essay|2026-12-17|60': 1,
+        'event|sample_event_study|2026-12-17T18:00:00.000Z|10': 1,
+        'item_kept|2026-12-17|60': 2,
+      },
+      events: [
+        rawEvent({ id: 'sample_event_study', title: 'Study group' }),
+        rawEvent({ id: 'ev_kept', title: 'Dentist' }),
+      ],
+    });
+    expect(clean.items.map((i) => i.id)).toEqual(['item_kept']);
+    expect(clean.subjects.map((s) => s.id)).toEqual(['sub_mine']);
+    expect(clean.sessions.map((s) => s.id)).toEqual(['sess_mine']);
+    expect(clean.completions.map((c) => c.id)).toEqual(['done_mine']);
+    expect(clean.events?.map((e) => e.id)).toEqual(['ev_kept']);
+    expect(clean.firedReminders).toEqual({ 'item_kept|2026-12-17|60': 2 });
+  });
+
   it('loads old backup files and keeps new records from newer backups', () => {
     const oldBackup = JSON.stringify({
       app: 'cadence',

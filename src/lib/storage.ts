@@ -213,19 +213,41 @@ function normalizeCalendarEvent(raw: unknown): CalendarEvent | null {
   return event;
 }
 
+/** Starter records from the old built-in sample set, dropped on load. */
+function isSampleId(id: string): boolean {
+  return id.startsWith('sample_');
+}
+
+function isSampleReminderKey(key: string): boolean {
+  return key.split('|').some(isSampleId);
+}
+
 /** Coerces unknown input (stored data or an imported backup) into safe AppData. */
 export function sanitizeData(raw: unknown): AppData {
   if (!raw || typeof raw !== 'object') return emptyData();
   const r = raw as Record<string, unknown>;
-  const items = Array.isArray(r.items) ? r.items.map(normalizeItem).filter((x): x is Item => x !== null) : [];
+  const items = Array.isArray(r.items)
+    ? r.items
+        .map(normalizeItem)
+        .filter((x): x is Item => x !== null && !isSampleId(x.id))
+    : [];
   const subjects = Array.isArray(r.subjects)
-    ? r.subjects.map(normalizeSubject).filter((x): x is Subject => x !== null)
+    ? r.subjects
+        .map(normalizeSubject)
+        .filter((x): x is Subject => x !== null && !isSampleId(x.id))
     : [];
   const sessions = Array.isArray(r.sessions)
-    ? r.sessions.map(normalizeSession).filter((x): x is StudySession => x !== null)
+    ? r.sessions
+        .map(normalizeSession)
+        .filter((x): x is StudySession => x !== null && !isSampleId(x.id))
     : [];
   const completions = Array.isArray(r.completions)
-    ? r.completions.map(normalizeCompletion).filter((x): x is CompletionLog => x !== null)
+    ? r.completions
+        .map(normalizeCompletion)
+        .filter(
+          (x): x is CompletionLog =>
+            x !== null && !isSampleId(x.id) && !isSampleId(x.itemId),
+        )
     : [];
   const calendarsRaw = Array.isArray(r.calendars)
     ? r.calendars.map(normalizeCalendar).filter((x): x is Calendar => x !== null)
@@ -237,7 +259,9 @@ export function sanitizeData(raw: unknown): AppData {
     return true;
   });
   const eventsRaw = Array.isArray(r.events)
-    ? r.events.map(normalizeCalendarEvent).filter((x): x is CalendarEvent => x !== null)
+    ? r.events
+        .map(normalizeCalendarEvent)
+        .filter((x): x is CalendarEvent => x !== null && !isSampleId(x.id))
     : [];
   const seenEventIds = new Set<string>();
   const events = eventsRaw.filter((e) => {
@@ -248,7 +272,9 @@ export function sanitizeData(raw: unknown): AppData {
   const firedReminders: Record<string, number> = {};
   if (r.firedReminders && typeof r.firedReminders === 'object') {
     for (const [k, v] of Object.entries(r.firedReminders as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v)) firedReminders[k] = v;
+      if (typeof v === 'number' && Number.isFinite(v) && !isSampleReminderKey(k)) {
+        firedReminders[k] = v;
+      }
     }
   }
   const settingsRaw = (r.settings && typeof r.settings === 'object' ? r.settings : {}) as Record<string, unknown>;
