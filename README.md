@@ -147,6 +147,14 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 Requires Android 8.0+ (minSdk 26).
 
+### Automatic preview APK
+
+Every push to `main` builds a signed preview APK in GitHub Actions and replaces the asset on the rolling prerelease:
+
+`https://github.com/Nightcookie3954/cadence/releases/download/preview/cadence-preview.apk`
+
+Open that link on your phone to install the latest build over the previous one. The app keeps its data, and the version code rises with every build so Android accepts the update.
+
 ## Run / build from source
 
 ```bash
