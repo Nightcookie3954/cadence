@@ -119,10 +119,41 @@ select {
   min-height: 100dvh;
   padding: 0 18px 122px;
   position: relative;
+  overflow-x: clip;
+  touch-action: pan-y;
 }
 
 .page {
   animation: pageIn 0.28s ease both;
+}
+
+/* Tab changes slide horizontally with the outgoing and incoming pages side by side. */
+.page-viewport {
+  width: 100%;
+  overflow-x: clip;
+}
+
+.page-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  width: 100%;
+  will-change: transform;
+}
+
+.page-slot {
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.page-track-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.page-slot > .page {
+  animation: none;
 }
 
 .page-head {
@@ -1966,7 +1997,26 @@ select {
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 
+.nav-bubble {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  width: calc((100% - 18px) / 4);
+  border-radius: 20px;
+  background: var(--forest);
+  box-shadow: 0 6px 14px rgba(30, 58, 52, 0.25);
+  transition: transform 0.28s cubic-bezier(0.33, 1, 0.68, 1);
+  pointer-events: none;
+}
+
+.bottom-nav.dragging .nav-bubble {
+  transition: none;
+}
+
 .nav-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1977,9 +2027,7 @@ select {
   font-size: 10.5px;
   font-weight: 650;
   letter-spacing: 0.01em;
-  transition:
-    color 0.15s ease,
-    background 0.2s ease;
+  transition: color 0.2s ease;
 }
 
 .nav-item:hover {
@@ -1987,9 +2035,7 @@ select {
 }
 
 .nav-item.active {
-  background: var(--forest);
   color: #f7f2e8;
-  box-shadow: 0 6px 14px rgba(30, 58, 52, 0.25);
 }
 
 /* ==========================================================================

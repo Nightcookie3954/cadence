@@ -11,10 +11,12 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
 
 interface Props {
   tab: TabId;
+  progress: number;
+  dragging: boolean;
   onChange: (tab: TabId) => void;
 }
 
-export function BottomNav({ tab, onChange }: Props) {
+export function BottomNav({ tab, progress, dragging, onChange }: Props) {
   const inputFocused = useEditableFocus();
   const keyboardVisible = useKeyboardVisible();
   const overlayOpen = useOverlayOpen();
@@ -24,7 +26,15 @@ export function BottomNav({ tab, onChange }: Props) {
   if (inputFocused || keyboardVisible || overlayOpen) return null;
 
   return (
-    <nav className="bottom-nav" aria-label="Main">
+    <nav
+      className={`bottom-nav${dragging ? ' dragging' : ''}`}
+      aria-label="Main"
+    >
+      <span
+        className="nav-bubble"
+        aria-hidden="true"
+        style={{ transform: `translateX(calc(${progress} * (100% + 2px)))` }}
+      />
       {TABS.map((t) => (
         <button
           key={t.id}

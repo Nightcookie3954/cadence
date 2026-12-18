@@ -14,6 +14,9 @@ import { CadenceNative, isNativePlatform } from './lib/cadenceNative';
 import { useReminderEngine } from './hooks/useReminderEngine';
 import { useNativeFocusCompletion } from './hooks/useNativeFocusCompletion';
 import { useInputViewportAssist } from './hooks/useInputViewport';
+import { useSwipeTabs } from './hooks/useSwipeTabs';
+
+const TAB_ORDER: readonly TabId[] = ['today', 'focus', 'schedule', 'stats'];
 
 interface ModalState {
   item: Item | null;
@@ -21,7 +24,13 @@ interface ModalState {
 }
 
 function CadenceApp() {
-  const [tab, setTab] = useState<TabId>('today');
+  const {
+    tab,
+    progress,
+    dragging,
+    visibleIndexes,
+    changeTab,
+  } = useSwipeTabs(TAB_ORDER, 'today');
   const [modal, setModal] = useState<ModalState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { reminders, dismiss } = useReminderEngine();
@@ -54,21 +63,49 @@ function CadenceApp() {
     <>
       <div className="app-frame">
         <main>
-          {tab === 'today' ? (
-            <TodayView
-              onAddDeadline={openNewDeadline}
-              onEditItem={editItem}
-              onGoTo={setTab}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          ) : null}
-          {tab === 'focus' ? <FocusView onOpenSettings={() => setSettingsOpen(true)} /> : null}
-          {tab === 'schedule' ? (
-            <ScheduleView onAddItem={openNewItem} onEditItem={editItem} />
-          ) : null}
-          {tab === 'stats' ? <StatsView /> : null}
+          <div className="page-viewport">
+            <div
+              className={`page-track${dragging ? ' page-track-dragging' : ''}`}
+              style={{ transform: `translate3d(${-progress * 100}%, 0, 0)` }}
+            >
+              {visibleIndexes.map((index) => {
+                const id = TAB_ORDER[index];
+                const active = id === tab;
+                return (
+                  <div
+                    key={id}
+                    className="page-slot"
+                    style={{ gridColumn: index + 1 }}
+                    aria-hidden={active ? undefined : true}
+                    inert={active ? undefined : true}
+                  >
+                    {id === 'today' ? (
+                      <TodayView
+                        onAddDeadline={openNewDeadline}
+                        onEditItem={editItem}
+                        onGoTo={changeTab}
+                        onOpenSettings={() => setSettingsOpen(true)}
+                      />
+                    ) : null}
+                    {id === 'focus' ? (
+                      <FocusView onOpenSettings={() => setSettingsOpen(true)} />
+                    ) : null}
+                    {id === 'schedule' ? (
+                      <ScheduleView onAddItem={openNewItem} onEditItem={editItem} />
+                    ) : null}
+                    {id === 'stats' ? <StatsView /> : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </main>
-        <BottomNav tab={tab} onChange={setTab} />
+        <BottomNav
+          tab={tab}
+          progress={progress}
+          dragging={dragging}
+          onChange={changeTab}
+        />
       </div>
 
       {modal ? (

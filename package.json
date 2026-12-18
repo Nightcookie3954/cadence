@@ -1,7 +1,7 @@
 {
   "name": "cadence",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "description": "Cadence — local-only deadlines, recurring routines, strict focus sessions, and Unplug-style app blocking. Android + web PWA.",
   "scripts": {
@@ -12,6 +12,7 @@
     "icons": "node scripts/make-icons.mjs",
     "sync:android": "npm run build && cap sync android",
     "android:apk": "bash scripts/build-android.sh",
+    "android:emu": "bash scripts/android-emulator.sh",
     "test:android": "bash scripts/test-android.sh"
   },
   "dependencies": {
