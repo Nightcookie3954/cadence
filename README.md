@@ -158,7 +158,7 @@ Add these GitHub Actions secrets:
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-Phones update through Obtainium watching this repository's GitHub releases. If the repository is private, give Obtainium a GitHub token with read access to the repo.
+Download the APK from the latest GitHub Release and install it over the existing app.
 
 ## Run / build from source
 
