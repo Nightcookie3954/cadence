@@ -147,13 +147,18 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 Requires Android 8.0+ (minSdk 26).
 
-### Automatic preview APK
+### Releases and phone updates
 
-Every push to `main` builds a signed preview APK in GitHub Actions and replaces the asset on the rolling prerelease:
+Releases are built by `.github/workflows/release.yml` when a version tag matching `v*` is pushed. The tag must equal `v` + `package.json`'s version, and `versionCode` in `android/app/build.gradle` must be higher than the previous release tag. The workflow runs tests, builds the signed APK and publishes a GitHub prerelease with `cadence-<version>.apk` attached.
 
-`https://github.com/Nightcookie3954/cadence/releases/download/preview/cadence-preview.apk`
+Add these GitHub Actions secrets:
 
-Open that link on your phone to install the latest build over the previous one. The app keeps its data, and the version code rises with every build so Android accepts the update.
+- `ANDROID_KEYSTORE_BASE64`: `base64 < android/cadence-release.jks | tr -d '\n' | gh secret set ANDROID_KEYSTORE_BASE64`
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+Phones update through Obtainium watching this repository's GitHub releases. If the repository is private, give Obtainium a GitHub token with read access to the repo.
 
 ## Run / build from source
 
