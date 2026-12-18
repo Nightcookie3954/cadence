@@ -21,3 +21,6 @@ android/app/build/
 android/.gradle/
 android/capacitor-cordova-android-plugins/
 android/local.properties
+
+# Local-only phone emulator helper
+scripts/android-emulator.sh
