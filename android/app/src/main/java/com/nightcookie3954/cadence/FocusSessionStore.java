@@ -22,6 +22,10 @@ final class FocusSessionStore {
     /** Legacy single-slot key from v0.2.0 — migrated into the queue on read. */
     private static final String KEY_PENDING_LEGACY = "pending_completion";
     private static final String KEY_BLOCKED = "blocked_packages";
+    /** Last focus/break phase that already posted an alert (avoids duplicate alarms). */
+    private static final String KEY_LAST_ANNOUNCED = "last_announced_phase";
+
+    static final int MAX_ROUNDS = 99;
 
     /**
      * Fallback copy of Unplug's default blocked apps (Unplug by WhatTFF,
@@ -52,14 +56,25 @@ final class FocusSessionStore {
     private FocusSessionStore() {}
 
     static final class Session {
+        static final int PHASE_FOCUS = 0;
+        static final int PHASE_BREAK = 1;
+        static final int PHASE_DONE = 2;
+
         final String id;
         final String subjectId;
         final String subjectName;
         final String color;
+        /** Focus block length in minutes. */
         final int durationMinutes;
+        /** Break length between focus blocks in minutes. */
+        final int breakMinutes;
+        /** Number of focus blocks in the plan. */
+        final int rounds;
         final long startedAt;
+        /** End of the final focus block (never includes a trailing break). */
         final long endsAt;
 
+        /** Single-session plan (legacy shape: no breaks, one round). */
         Session(
             String id,
             String subjectId,
@@ -69,11 +84,27 @@ final class FocusSessionStore {
             long startedAt,
             long endsAt
         ) {
+            this(id, subjectId, subjectName, color, durationMinutes, 0, 1, startedAt, endsAt);
+        }
+
+        Session(
+            String id,
+            String subjectId,
+            String subjectName,
+            String color,
+            int durationMinutes,
+            int breakMinutes,
+            int rounds,
+            long startedAt,
+            long endsAt
+        ) {
             this.id = id;
             this.subjectId = subjectId;
             this.subjectName = subjectName;
             this.color = color;
             this.durationMinutes = durationMinutes;
+            this.breakMinutes = Math.max(0, breakMinutes);
+            this.rounds = Math.max(1, rounds);
             this.startedAt = startedAt;
             this.endsAt = endsAt;
         }
@@ -86,6 +117,92 @@ final class FocusSessionStore {
             return otherId != null && id.equals(otherId);
         }
 
+        long focusMs() {
+            return durationMinutes * 60_000L;
+        }
+
+        long breakMs() {
+            return rounds > 1 ? breakMinutes * 60_000L : 0L;
+        }
+
+        long cycleMs() {
+            return focusMs() + breakMs();
+        }
+
+        int totalFocusMinutes() {
+            return durationMinutes * rounds;
+        }
+
+        /** Current phase at `now`: PHASE_FOCUS, PHASE_BREAK or PHASE_DONE. */
+        int phaseAt(long now) {
+            if (now >= endsAt) return PHASE_DONE;
+            if (breakMs() <= 0L) return PHASE_FOCUS;
+            long offset = Math.max(0L, now - startedAt);
+            long inCycle = offset % cycleMs();
+            return inCycle < focusMs() ? PHASE_FOCUS : PHASE_BREAK;
+        }
+
+        boolean isFocusAt(long now) {
+            return phaseAt(now) == PHASE_FOCUS;
+        }
+
+        boolean isBreakAt(long now) {
+            return phaseAt(now) == PHASE_BREAK;
+        }
+
+        /** 1-based round index at `now`; during a break this is the block that just ended. */
+        int currentRound(long now) {
+            long clamped = Math.max(startedAt, Math.min(now, endsAt - 1L));
+            long offset = Math.max(0L, clamped - startedAt);
+            int round = (int) (offset / cycleMs()) + 1;
+            return Math.max(1, Math.min(rounds, round));
+        }
+
+        /** Start of the phase active at `now` (or endsAt when finished). */
+        long phaseStartedAt(long now) {
+            int phase = phaseAt(now);
+            if (phase == PHASE_DONE) return endsAt;
+            long offset = Math.max(0L, now - startedAt);
+            long roundStart = startedAt + (offset / cycleMs()) * cycleMs();
+            return phase == PHASE_FOCUS ? roundStart : roundStart + focusMs();
+        }
+
+        /** End of the phase active at `now` (or endsAt when finished). */
+        long phaseEndsAt(long now) {
+            int phase = phaseAt(now);
+            if (phase == PHASE_DONE) return endsAt;
+            long offset = Math.max(startedAt, now) - startedAt;
+            long roundStart = startedAt + (offset / cycleMs()) * cycleMs();
+            if (phase == PHASE_FOCUS) return roundStart + focusMs();
+            return Math.min(endsAt, roundStart + focusMs() + breakMs());
+        }
+
+        /** Next phase boundary or the plan's end. */
+        long nextTransitionAt(long now) {
+            if (now >= endsAt) return endsAt;
+            if (now < startedAt) return startedAt;
+            return phaseEndsAt(now);
+        }
+
+        /**
+         * Every focus block that has finished by `now`, oldest first, as
+         * single-round snapshots. Breaks are never included. Stable per-round
+         * ids make queueing idempotent even when this is called repeatedly.
+         */
+        List<Session> completedFocusBlocks(long now) {
+            List<Session> out = new ArrayList<>();
+            long focusMs = focusMs();
+            long cycleMs = cycleMs();
+            for (int i = 0; i < rounds; i++) {
+                long blockStart = startedAt + i * cycleMs;
+                long blockEnd = blockStart + focusMs;
+                if (blockEnd > now) break;
+                String blockId = rounds == 1 ? id : id + ":" + (i + 1);
+                out.add(new Session(blockId, subjectId, subjectName, color, durationMinutes, blockStart, blockEnd));
+            }
+            return out;
+        }
+
         JSONObject toJson() {
             JSONObject out = new JSONObject();
             try {
@@ -94,6 +211,8 @@ final class FocusSessionStore {
                 out.put("subjectName", subjectName);
                 out.put("color", color);
                 out.put("durationMinutes", durationMinutes);
+                out.put("breakMinutes", breakMinutes);
+                out.put("rounds", rounds);
                 out.put("startedAt", startedAt);
                 out.put("endsAt", endsAt);
             } catch (JSONException ignored) {
@@ -111,6 +230,8 @@ final class FocusSessionStore {
                 String subjectName = o.optString("subjectName", "");
                 String color = o.optString("color", "#2f6b5e");
                 int duration = o.optInt("durationMinutes", 0);
+                int breakMinutes = o.optInt("breakMinutes", 0);
+                int rounds = o.optInt("rounds", 1);
                 long startedAt = o.optLong("startedAt", 0L);
                 long endsAt = o.optLong("endsAt", 0L);
                 if (
@@ -118,12 +239,15 @@ final class FocusSessionStore {
                     subjectId.isEmpty() ||
                     subjectName.isEmpty() ||
                     duration <= 0 ||
+                    breakMinutes < 0 ||
+                    rounds < 1 ||
+                    rounds > MAX_ROUNDS ||
                     startedAt <= 0L ||
                     endsAt <= startedAt
                 ) {
                     return null;
                 }
-                return new Session(id, subjectId, subjectName, color, duration, startedAt, endsAt);
+                return new Session(id, subjectId, subjectName, color, duration, breakMinutes, rounds, startedAt, endsAt);
             } catch (JSONException e) {
                 return null;
             }
@@ -149,9 +273,9 @@ final class FocusSessionStore {
     }
 
     /**
-     * All finished-but-not-yet-logged sessions, oldest first. Multiple
+     * All finished-but-not-yet-logged focus blocks, oldest first. Multiple
      * completions can queue up (e.g. the phone stayed in the background across
-     * several sessions, or the web layer has not acknowledged the first one
+     * several blocks, or the web layer has not acknowledged the first one
      * yet), so this is a list rather than a single slot. Reads and migrates a
      * legacy v0.2.0 single pending completion if one is still around.
      */
@@ -180,11 +304,16 @@ final class FocusSessionStore {
         return out;
     }
 
-    /** Appends a completed session to the queue without touching earlier entries. */
-    static synchronized void appendPending(Context context, Session session) {
+    /**
+     * Appends a completed block to the queue without touching earlier entries.
+     * Returns true when it was newly added, false when the id was already queued.
+     */
+    static synchronized boolean appendPending(Context context, Session session) {
         List<Session> list = readPendingList(context);
-        if (!containsId(list, session.id)) list.add(session);
+        if (containsId(list, session.id)) return false;
+        list.add(session);
         writePendingList(prefs(context), list);
+        return true;
     }
 
     /** Removes a single acknowledged session from the queue. Returns true if it was present. */
@@ -206,14 +335,25 @@ final class FocusSessionStore {
         prefs(context).edit().remove(KEY_PENDING_LIST).remove(KEY_PENDING_LEGACY).commit();
     }
 
-    /** Erase everything focus-related: the running session and every pending completion. */
+    /** Erase everything focus-related: the running plan and every pending completion. */
     static synchronized void clearAllSessions(Context context) {
         prefs(context)
             .edit()
             .remove(KEY_ACTIVE)
             .remove(KEY_PENDING_LIST)
             .remove(KEY_PENDING_LEGACY)
+            .remove(KEY_LAST_ANNOUNCED)
             .commit();
+    }
+
+    // --- phase alert bookkeeping ----------------------------------------------
+
+    static synchronized String readLastAnnounced(Context context) {
+        return prefs(context).getString(KEY_LAST_ANNOUNCED, "");
+    }
+
+    static synchronized void writeLastAnnounced(Context context, String phaseKey) {
+        prefs(context).edit().putString(KEY_LAST_ANNOUNCED, phaseKey).commit();
     }
 
     private static void writePendingList(SharedPreferences p, List<Session> list) {

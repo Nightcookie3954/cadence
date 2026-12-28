@@ -4,16 +4,23 @@ import { useApp } from '../../store/AppStore';
 import { newId } from '../../lib/ids';
 import { formatMinutes, toDateStr, todayStr } from '../../lib/dates';
 import {
+  MAX_BREAK_MINUTES,
   MAX_FOCUS_MINUTES,
+  MAX_ROUNDS,
+  MIN_BREAK_MINUTES,
   MIN_FOCUS_MINUTES,
+  MIN_ROUNDS,
+  parseBreakDuration,
   parseCustomDuration,
+  parseRounds,
 } from '../../lib/focusDuration';
+import { focusPhaseAt, planTotalMinutes } from '../../lib/focusSession';
 import { isNativePlatform } from '../../lib/cadenceNative';
 import { useFocusSession } from '../../hooks/useFocusSession';
 import { EmptyState } from '../EmptyState';
 import { Icon } from '../Icons';
 import { FocusStats } from './FocusStats';
-import { FocusTimer } from './FocusTimer';
+import { FocusTimer, type FocusScheduleMode } from './FocusTimer';
 import { SUBJECT_COLORS, SUGGESTED_SUBJECTS, SubjectSheet } from './SubjectManager';
 
 const isNative = isNativePlatform();
@@ -29,6 +36,9 @@ export function FocusView({ onOpenSettings }: Props) {
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [durationMin, setDurationMin] = useState(25);
+  const [scheduleMode, setScheduleMode] = useState<FocusScheduleMode>('single');
+  const [breakInput, setBreakInput] = useState('5');
+  const [roundsInput, setRoundsInput] = useState('4');
   const [customMode, setCustomMode] = useState(false);
   const [customInput, setCustomInput] = useState('30');
   const [subjectSheet, setSubjectSheet] = useState<'new' | 'manage' | null>(null);
@@ -41,6 +51,30 @@ export function FocusView({ onOpenSettings }: Props) {
     customMode && customMinutes === null
       ? `Enter a whole number from ${MIN_FOCUS_MINUTES} to ${MAX_FOCUS_MINUTES}.`
       : null;
+
+  const parsedBreak = parseBreakDuration(breakInput);
+  const parsedRounds = parseRounds(roundsInput);
+  const intervalsOn = scheduleMode === 'intervals';
+  const breakError =
+    intervalsOn && parsedBreak === null
+      ? `${MIN_BREAK_MINUTES}–${MAX_BREAK_MINUTES} whole minutes.`
+      : null;
+  const roundsError =
+    intervalsOn && parsedRounds === null
+      ? `${MIN_ROUNDS}–${MAX_ROUNDS} whole rounds.`
+      : null;
+  const activeBreakMinutes = intervalsOn ? (parsedBreak ?? 0) : 0;
+  const activeRounds = intervalsOn ? (parsedRounds ?? 1) : 1;
+  const planMinutes =
+    intervalsOn && parsedBreak !== null && parsedRounds !== null
+      ? planTotalMinutes(durationMin, parsedBreak, parsedRounds)
+      : durationMin;
+  const planSummary =
+    intervalsOn && parsedBreak !== null && parsedRounds !== null
+      ? parsedRounds === 1
+        ? `1 round · ${durationMin} min focus (no break)`
+        : `${parsedRounds} rounds · ${durationMin} min focus + ${parsedBreak} min break · ${formatMinutes(planMinutes)} total`
+      : '';
 
   const selectDuration = (minutes: number) => {
     setCustomMode(false);
@@ -62,14 +96,18 @@ export function FocusView({ onOpenSettings }: Props) {
   const {
     session,
     now,
-    justFinished,
-    dismissJustFinished,
+    notice,
+    dismissNotice,
     blockStatus,
     starting,
     startError,
     startTimer,
     blockingOn,
-  } = useFocusSession(selectedSubject, durationMin);
+  } = useFocusSession(selectedSubject, {
+    focusMinutes: durationMin,
+    breakMinutes: activeBreakMinutes,
+    rounds: activeRounds,
+  });
 
   // --- subjects ---------------------------------------------------------------
   const quickAddSubject = (name: string) => {
@@ -110,11 +148,25 @@ export function FocusView({ onOpenSettings }: Props) {
   );
 
   // --- timer display ------------------------------------------------------------
-  const totalMs = session ? session.durationMinutes * 60_000 : durationMin * 60_000;
-  const elapsedMs = session ? Math.min(totalMs, Math.max(0, now - session.startedAt)) : 0;
-  const remainingMs = Math.max(0, totalMs - elapsedMs);
-  const progress = Math.min(1, elapsedMs / totalMs);
-  const accent = session ? session.color : (selectedSubject?.color ?? '#2f6b5e');
+  const phase = session ? focusPhaseAt(session, now) : null;
+  const idleFocusMs = session ? session.durationMinutes * 60_000 : durationMin * 60_000;
+  const phaseTotalMs = phase
+    ? Math.max(1, phase.phaseEndsAt - phase.phaseStartedAt)
+    : idleFocusMs;
+  const remainingMs = phase
+    ? Math.max(0, phase.phaseEndsAt - now)
+    : session
+      ? 0
+      : idleFocusMs;
+  const progress = phase
+    ? Math.min(1, Math.max(0, (now - phase.phaseStartedAt) / phaseTotalMs))
+    : 0;
+  const accent =
+    phase?.phase === 'break'
+      ? '#b26a2c'
+      : session
+        ? session.color
+        : (selectedSubject?.color ?? '#2f6b5e');
 
   return (
     <div className="page">
@@ -132,21 +184,26 @@ export function FocusView({ onOpenSettings }: Props) {
         </div>
       </header>
 
-      {justFinished ? (
-        <div className="notice notice-done" role="status">
-          <span className="notice-check" aria-hidden="true">
-            <Icon name="check" size={16} strokeWidth={2.8} />
+      {notice ? (
+        <div className={`notice notice-${notice.tone}`} role="status">
+          <span
+            className={`notice-check${notice.tone === 'break' ? ' break' : notice.tone === 'info' ? ' info' : ''}`}
+            aria-hidden="true"
+          >
+            <Icon
+              name={notice.tone === 'done' ? 'check' : notice.tone === 'break' ? 'leaf' : 'focus'}
+              size={16}
+              strokeWidth={notice.tone === 'done' ? 2.8 : 2.2}
+            />
           </span>
           <div className="notice-body">
-            <strong>
-              {justFinished.minutes} min of {justFinished.subjectName} logged
-            </strong>
-            <small>Session complete — nicely done.</small>
+            <strong>{notice.title}</strong>
+            <small>{notice.subtitle}</small>
           </div>
           <button
             type="button"
             className="icon-btn icon-btn-small"
-            onClick={dismissJustFinished}
+            onClick={dismissNotice}
             aria-label="Dismiss"
           >
             <Icon name="close" size={16} />
@@ -187,6 +244,8 @@ export function FocusView({ onOpenSettings }: Props) {
           subjects={subjects}
           selectedSubject={selectedSubject}
           onSelectSubject={setSelectedSubjectId}
+          mode={scheduleMode}
+          onSelectMode={setScheduleMode}
           durationMin={durationMin}
           onSelectDuration={selectDuration}
           customMode={customMode}
@@ -194,15 +253,27 @@ export function FocusView({ onOpenSettings }: Props) {
           customError={customError}
           onSelectCustom={selectCustom}
           onChangeCustom={changeCustom}
+          breakInput={breakInput}
+          roundsInput={roundsInput}
+          breakError={breakError}
+          roundsError={roundsError}
+          onChangeBreak={setBreakInput}
+          onChangeRounds={setRoundsInput}
+          planTotalMinutes={planMinutes}
+          planRounds={activeRounds}
+          planSummary={planSummary}
           session={session}
-          totalMs={totalMs}
+          phase={phase}
+          totalMs={idleFocusMs}
           remainingMs={remainingMs}
           progress={progress}
           accent={accent}
           starting={starting}
           startError={startError}
           onStart={() => {
-            if (customError === null) void startTimer();
+            if (customError === null && breakError === null && roundsError === null) {
+              void startTimer();
+            }
           }}
           onOpenNewSubject={() => setSubjectSheet('new')}
           onOpenManageSubjects={() => setSubjectSheet('manage')}

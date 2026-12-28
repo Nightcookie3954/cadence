@@ -22,8 +22,9 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
 # Drop sync-conflict copies ("name 2.ext") that cloud sync tools can leave in
 # generated Android folders; Gradle rejects them as invalid resource names.
-find android/app/src/main/assets/public android/capacitor-cordova-android-plugins android/app/build \
-  -type f -name "* 2.*" -delete 2>/dev/null || true
+find android/app/src/main/assets/public android/app/src/main/res \
+  android/capacitor-cordova-android-plugins android/app/build node_modules/@capacitor \
+  -type f -name "* [0-9].*" -delete 2>/dev/null || true
 
 cd android
 ./gradlew testDebugUnitTest --console=plain "$@"

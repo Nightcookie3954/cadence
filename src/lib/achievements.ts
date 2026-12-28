@@ -183,7 +183,7 @@ interface AchievementMetric {
   description: string;
   icon: string;
   target: number;
-  value: (data: AppData, streaks: Streaks) => number;
+  value: (data: AppData, streaks: Streaks, now: Date) => number;
 }
 
 const METRICS: AchievementMetric[] = [
@@ -225,7 +225,7 @@ const METRICS: AchievementMetric[] = [
     description: 'Focus for 7 hours in one week',
     icon: '⚔️',
     target: 420,
-    value: (d) => weekMinutes(d),
+    value: (d, _streaks, now) => weekMinutes(d, now),
   },
   {
     id: 'early-bird',
@@ -319,13 +319,14 @@ export function evaluateAchievements(
   data: AppData,
   now: Date | string = new Date(),
 ): Record<string, Achievement> {
-  const streaks = computeStreaks(data, new Date(now));
-  const unlockedAtNow = (typeof now === 'string' ? new Date(now) : now).toISOString();
+  const nowDate = new Date(now);
+  const streaks = computeStreaks(data, nowDate);
+  const unlockedAtNow = nowDate.toISOString();
   const prev = data.achievements ?? {};
   const result: Record<string, Achievement> = {};
 
   for (const def of METRICS) {
-    const metric = def.value(data, streaks);
+    const metric = def.value(data, streaks, nowDate);
     const existing = prev[def.id];
     const unlockedAt =
       existing?.unlockedAt ?? (metric >= def.target ? unlockedAtNow : null);

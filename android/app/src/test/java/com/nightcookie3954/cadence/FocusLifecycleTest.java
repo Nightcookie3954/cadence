@@ -70,6 +70,32 @@ public class FocusLifecycleTest {
         return ids;
     }
 
+    /** Writes a multi-round plan directly with a chosen start time. */
+    private FocusSessionStore.Session putIntervalActive(
+        String id,
+        int focusMinutes,
+        int breakMinutes,
+        int rounds,
+        long startedAt
+    ) {
+        long focusMs = focusMinutes * 60_000L;
+        long cycleMs = focusMs + breakMinutes * 60_000L;
+        long endsAt = startedAt + (rounds - 1L) * cycleMs + focusMs;
+        FocusSessionStore.Session plan = new FocusSessionStore.Session(
+            id,
+            "sub_" + id,
+            "Maths",
+            "#2f6b5e",
+            focusMinutes,
+            breakMinutes,
+            rounds,
+            startedAt,
+            endsAt
+        );
+        FocusSessionStore.writeActive(app, plan);
+        return plan;
+    }
+
     private ShadowAlarmManager alarms() {
         AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
         return Shadows.shadowOf(am);
@@ -399,5 +425,174 @@ public class FocusLifecycleTest {
         assertNull(shadowApp().getNextStartedService());
         assertEquals(0, alarms().getScheduledAlarms().size());
         assertNotNull(FocusSessionStore.readActive(app));
+    }
+
+    // --- 4. interval schedules (focus / break / focus ...) ---------------------------
+
+    @Test
+    public void intervalPlanAlternatesFocusAndBreakAndEndsAfterFinalFocus() {
+        long start = 1_000_000_000L;
+        FocusSessionStore.Session plan = putIntervalActive("phase_1", 45, 5, 3, start);
+        long minute = 60_000L;
+
+        assertEquals(start + 145 * minute, plan.endsAt);
+        assertEquals(3, plan.rounds);
+        assertEquals(5, plan.breakMinutes);
+        assertEquals(135, plan.totalFocusMinutes());
+
+        assertTrue(plan.isFocusAt(start + 10 * minute));
+        assertTrue(plan.isBreakAt(start + 45 * minute));
+        assertEquals(45 * minute, plan.phaseStartedAt(start + 45 * minute) - start);
+        assertEquals(50 * minute, plan.phaseEndsAt(start + 45 * minute) - start);
+        assertEquals(1, plan.currentRound(start + 46 * minute));
+        assertTrue(plan.isFocusAt(start + 50 * minute));
+        assertEquals(2, plan.currentRound(start + 50 * minute));
+        assertTrue(plan.isBreakAt(start + 95 * minute));
+        assertTrue(plan.isFocusAt(start + 100 * minute));
+        assertEquals(3, plan.currentRound(start + 120 * minute));
+        assertFalse(plan.isRunning(start + 145 * minute));
+        assertEquals(start + 145 * minute, plan.endsAt);
+        assertEquals(start + 45 * minute, plan.nextTransitionAt(start));
+        assertEquals(start + 50 * minute, plan.nextTransitionAt(start + 46 * minute));
+    }
+
+    @Test
+    public void intervalPlanQueuesFinishedBlocksDuringBreakAndKeepsRunning() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, focus 10, break 5, focus 10. 27 minutes in: break 2.
+        FocusSessionStore.Session plan = putIntervalActive("interval_break", 10, 5, 3, now - 27 * 60_000L);
+        assertTrue(plan.isBreakAt(now));
+
+        assertFalse(FocusSessionManager.completeIfDue(app));
+        assertNotNull(FocusSessionStore.readActive(app));
+        assertEquals(Arrays.asList("interval_break:1", "interval_break:2"), pendingIds());
+
+        List<FocusSessionStore.Session> pending = FocusSessionStore.readPendingList(app);
+        assertEquals(plan.startedAt, pending.get(0).startedAt);
+        assertEquals(plan.startedAt + 10 * 60_000L, pending.get(0).endsAt);
+        assertEquals(plan.startedAt + 15 * 60_000L, pending.get(1).startedAt);
+        assertEquals(plan.startedAt + 25 * 60_000L, pending.get(1).endsAt);
+        assertEquals(1, pending.get(0).rounds);
+
+        // Repeated reconciliation never duplicates blocks while the plan continues.
+        assertFalse(FocusSessionManager.completeIfDue(app));
+        assertFalse(FocusSessionManager.completeIfDue(app));
+        assertEquals(Arrays.asList("interval_break:1", "interval_break:2"), pendingIds());
+    }
+
+    @Test
+    public void intervalPlanCompletesAllBlocksAtTheEnd() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, 3 rounds = 40 minutes; started 41 minutes ago → finished.
+        putIntervalActive("interval_done", 10, 5, 3, now - 41 * 60_000L);
+
+        assertTrue(FocusSessionManager.completeIfDue(app));
+        assertNull(FocusSessionStore.readActive(app));
+        assertEquals(
+            Arrays.asList("interval_done:1", "interval_done:2", "interval_done:3"),
+            pendingIds()
+        );
+
+        // Completing again changes nothing.
+        assertFalse(FocusSessionManager.completeIfDue(app));
+        assertEquals(3, pendingIds().size());
+
+        // One plan-level completion notification, while each block logs separately on the web side.
+        List<Notification> posted = notifications().getAllNotifications();
+        assertFalse(posted.isEmpty());
+        Notification latest = posted.get(posted.size() - 1);
+        assertEquals("Focus complete", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        String text = String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TEXT));
+        assertTrue(text.contains("30 min (3 × 10 min) of Maths logged"));
+    }
+
+    @Test
+    public void startFocusStoresIntervalPlanAndSchedulesFirstBreak() {
+        FocusSessionStore.Session plan = FocusSessionManager.startFocus(
+            app,
+            "interval_start",
+            "sub_interval",
+            "Physics",
+            "#7c5496",
+            45,
+            5,
+            3
+        );
+        assertNotNull(plan);
+        assertEquals(45, plan.durationMinutes);
+        assertEquals(5, plan.breakMinutes);
+        assertEquals(3, plan.rounds);
+        assertEquals(145 * 60_000L, plan.endsAt - plan.startedAt);
+
+        FocusSessionStore.Session stored = FocusSessionStore.readActive(app);
+        assertNotNull(stored);
+        assertEquals(5, stored.breakMinutes);
+        assertEquals(3, stored.rounds);
+
+        // The alarm wakes at the first focus-block end, not at the plan's final end.
+        assertEquals(1, alarms().getScheduledAlarms().size());
+        assertEquals(plan.startedAt + 45 * 60_000L, alarms().peekNextScheduledAlarm().triggerAtTime);
+    }
+
+    @Test
+    public void bootDuringBreakReschedulesAlarmForBreakEndAndRestartsService() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, focus 10 = 25 min; started 12 min ago → in break 1 (ends at +15 min).
+        FocusSessionStore.Session plan = putIntervalActive("interval_boot", 10, 5, 2, now - 12 * 60_000L);
+        drainStartedServices();
+        FocusSessionManager.cancelCompletionAlarm(app);
+        assertEquals(0, alarms().getScheduledAlarms().size());
+
+        broadcastBootCompleted();
+
+        FocusSessionStore.Session after = FocusSessionStore.readActive(app);
+        assertNotNull(after);
+        assertEquals(plan.id, after.id);
+        assertEquals(plan.endsAt, after.endsAt);
+        assertEquals(5, after.breakMinutes);
+        assertEquals(2, after.rounds);
+
+        // The alarm is for the end of the current break, not for the plan's final end.
+        assertEquals(1, alarms().getScheduledAlarms().size());
+        long alarmAt = alarms().peekNextScheduledAlarm().triggerAtTime;
+        long breakEndsAt = plan.startedAt + 15 * 60_000L;
+        assertEquals(breakEndsAt, alarmAt);
+        assertTrue("Break-end alarm must fire before the plan ends", alarmAt < plan.endsAt);
+
+        Intent started = shadowApp().getNextStartedService();
+        assertNotNull("Running interval plan must restart FocusTimerService", started);
+        assertEquals(FocusTimerService.class.getName(), started.getComponent().getClassName());
+    }
+
+    @Test
+    public void phaseAlertsAnnounceBreakStartAndFocusResumeOnce() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, 2 rounds. Started 10 min ago → break 1 just began.
+        putIntervalActive("interval_alert", 10, 5, 2, now - 10 * 60_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+        FocusSessionManager.announcePhaseIfDue(app); // deduplicated
+
+        List<Notification> posted = notifications().getAllNotifications();
+        assertEquals(1, posted.size());
+        assertEquals("Break time", String.valueOf(posted.get(0).extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertTrue(
+            String.valueOf(posted.get(0).extras.getCharSequence(Notification.EXTRA_TEXT)).contains("blocked apps are unlocked")
+        );
+
+        // A second plan started 15 min ago is just entering focus round 2.
+        putIntervalActive("interval_resume", 10, 5, 2, System.currentTimeMillis() - 15 * 60_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+        FocusSessionManager.announcePhaseIfDue(app);
+
+        posted = notifications().getAllNotifications();
+        assertFalse(posted.isEmpty());
+        Notification resumed = posted.get(posted.size() - 1);
+        assertEquals(
+            "Break over — focus resumed",
+            String.valueOf(resumed.extras.getCharSequence(Notification.EXTRA_TITLE))
+        );
+        assertTrue(
+            String.valueOf(resumed.extras.getCharSequence(Notification.EXTRA_TEXT)).contains("Blocked apps are locked again")
+        );
     }
 }

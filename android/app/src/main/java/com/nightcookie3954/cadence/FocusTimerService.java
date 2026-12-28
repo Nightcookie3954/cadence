@@ -1,7 +1,9 @@
 package com.nightcookie3954.cadence;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -13,13 +15,15 @@ import androidx.annotation.Nullable;
 import androidx.core.app.ServiceCompat;
 
 /**
- * Foreground service that keeps a strict focus session alive while Cadence is
+ * Foreground service that keeps a strict focus plan alive while Cadence is
  * in the background or swiped away. It owns the ongoing countdown notification
- * and finalises the session exactly at its end time. The accessibility service
- * reads the same session store, so blocking stops the moment this completes it.
+ * and advances the plan at every focus/break boundary (queueing finished focus
+ * blocks, posting break/resume alerts and updating the notification). The
+ * accessibility service reads the same plan store, so blocking turns off for
+ * breaks and back on automatically when the next focus block starts.
  *
- * The completion alarm is owned by FocusSessionManager so it can also be
- * scheduled at session start, restored after reboot and cancelled by "Erase
+ * The transition alarm is owned by FocusSessionManager so it can also be
+ * scheduled at plan start, restored after reboot and cancelled by "Erase
  * everything" even if this service is not running.
  */
 public class FocusTimerService extends Service {
@@ -34,7 +38,7 @@ public class FocusTimerService extends Service {
     private final Runnable checkRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!finalizeIfFinished()) {
+            if (!advance()) {
                 scheduleNext();
             }
         }
@@ -44,16 +48,18 @@ public class FocusTimerService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         FocusSessionStore.Session session = FocusSessionStore.readActive(this);
         if (session == null) {
-            stopForegroundCompat();
-            FocusSessionManager.cancelCompletionAlarm(this);
-            stopSelf();
+            stopTimer();
             return START_NOT_STICKY;
         }
 
         long now = System.currentTimeMillis();
-        if (now >= session.endsAt) {
-            finalizeIfFinished();
-            return START_NOT_STICKY;
+        if (!session.isRunning(now)) {
+            FocusSessionManager.completeIfDue(this);
+            session = FocusSessionStore.readActive(this);
+            if (session == null) {
+                stopTimer();
+                return START_NOT_STICKY;
+            }
         }
 
         try {
@@ -63,12 +69,14 @@ public class FocusTimerService extends Service {
             Notification notification = FocusSessionManager.buildOngoingNotification(this, session);
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type);
         } catch (Exception e) {
-            // Blocking still works through the shared session store even if the
+            // Blocking still works through the shared plan store even if the
             // system refuses the foreground notification.
             Log.e(TAG, "startForeground failed", e);
         }
 
-        scheduleNext();
+        if (!advance()) {
+            scheduleNext();
+        }
         return START_STICKY;
     }
 
@@ -76,29 +84,50 @@ public class FocusTimerService extends Service {
         handler.removeCallbacks(checkRunnable);
         FocusSessionStore.Session session = FocusSessionStore.readActive(this);
         if (session == null) {
-            stopForegroundCompat();
-            FocusSessionManager.cancelCompletionAlarm(this);
-            stopSelf();
+            stopTimer();
             return;
         }
-        long delay = Math.max(0L, session.endsAt - System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        long nextAt = session.nextTransitionAt(now);
+        long delay = Math.max(0L, nextAt - now);
         handler.postDelayed(checkRunnable, delay);
-        // Keep the backup alarm in sync with the persisted session end time.
-        FocusSessionManager.scheduleCompletionAlarm(this, session.endsAt);
+        // Keep the backup alarm in sync with the next phase boundary.
+        FocusSessionManager.scheduleCompletionAlarm(this, nextAt);
     }
 
-    /** Completes the session if due; stops the service when nothing is running. */
-    private boolean finalizeIfFinished() {
+    /**
+     * Queues due focus blocks, announces a fresh transition and updates the
+     * ongoing notification. Stops the service when the plan is finished.
+     * Returns true when the service stopped.
+     */
+    private boolean advance() {
         FocusSessionManager.completeIfDue(this);
         FocusSessionStore.Session active = FocusSessionStore.readActive(this);
         if (active == null) {
-            handler.removeCallbacks(checkRunnable);
-            FocusSessionManager.cancelCompletionAlarm(this);
-            stopForegroundCompat();
-            stopSelf();
+            stopTimer();
             return true;
         }
+        FocusSessionManager.announcePhaseIfDue(this);
+        updateOngoingNotification(active);
         return false;
+    }
+
+    private void updateOngoingNotification(FocusSessionStore.Session session) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIFICATION_ID, FocusSessionManager.buildOngoingNotification(this, session));
+            }
+        } catch (Exception ignored) {
+            // Notification update is best-effort; the alarm still advances the plan.
+        }
+    }
+
+    private void stopTimer() {
+        handler.removeCallbacks(checkRunnable);
+        FocusSessionManager.cancelCompletionAlarm(this);
+        stopForegroundCompat();
+        stopSelf();
     }
 
     private void stopForegroundCompat() {
@@ -112,9 +141,9 @@ public class FocusTimerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(checkRunnable);
-        // If the system destroys this service mid-session (START_STICKY restart
-        // or OEM memory pressure), keep the completion alarm alive so the
-        // session still ends on time. Erase cancels the alarm explicitly.
+        // If the system destroys this service mid-plan (START_STICKY restart
+        // or OEM memory pressure), keep the transition alarm alive so the plan
+        // still advances on time. Erase cancels the alarm explicitly.
         if (FocusSessionStore.readActive(this) == null) {
             FocusSessionManager.cancelCompletionAlarm(this);
         }

@@ -5,6 +5,15 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.5.0
+
+- **Focus intervals:** Focus now supports a repeatable timetable. Pick **Single** or **Intervals**, then set a focus block length (5–180 min), a break length (1–60 min) and a number of rounds (1–99) — for example 45 min focus, 5 min break, repeated as many times as you like.
+  - **Breaks unlock apps:** during a break, blocked apps are not locked. When the break ends, the next focus block starts on its own and app blocking turns back on automatically.
+  - **Separate logs, one plan:** every finished focus block is logged as its own Focus session with the full block length (the 5-minute break is not counted as focus). The final focus block ends the plan; there is no trailing break.
+  - **Automatic transitions:** Android posts a notification when a break starts and when focus resumes, updates the ongoing countdown, and survives reboots or a swiped-away app. A break never needs a tap to end.
+  - **Still strict:** once a single session or an interval plan starts, it can’t be paused, stopped or cancelled from Cadence. The only way out is Settings → **Erase everything**.
+- **Google Calendar sync (Android):** Schedule now mirrors calendars already synced on the phone, including Google Calendar, as a one-way import with local edits, hides/deletes, colour handling and restore. See [Google Calendar sync](#google-calendar-sync-android) below.
+
 ### What's new in v0.4.3
 
 - **Schedule sheet fix:** the plus button and calendar manager sheets now open on screen instead of rendering off-screen and hiding the bottom navigation.
@@ -61,8 +70,8 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 | Tab | What it does |
 | --- | --- |
 | **Today** | Daily overview: focus minutes, what's due/overdue, next up, coming 7 days. |
-| **Focus** | Strict study timer per subject (15 / 25 / 50 min, or custom 5–180 min). Once started it **cannot be paused, stopped or cancelled** — it ends automatically at zero and logs the session. Recent sessions; the weekly chart and subject breakdown live in Stats. |
-| **Schedule** | Unified calendar with Month, Week, Day, Year and Agenda views. Events (all-day, multi-day, recurring, per-event colours, multiple reminders) live in colour-coded calendars alongside deadlines and routines. Includes event search, list filters, and calendar visibility/management. |
+| **Focus** | Strict study timer per subject. Choose **Single** (15 / 25 / 50 min, or custom 5–180 min) or **Intervals** (focus block, break, repeat 1–99 rounds). Breaks unlock blocked apps; the next focus block re-enables blocking automatically. Once started a plan **cannot be paused, stopped or cancelled** — it ends automatically after the final focus block and logs each block as a session. Recent sessions; the weekly chart and subject breakdown live in Stats. |
+| **Schedule** | Unified calendar with Month, Week, Day, Year and Agenda views. Events (all-day, multi-day, recurring, per-event colours, multiple reminders) live in colour-coded calendars alongside deadlines and routines. Includes event search, list filters, calendar visibility/management, and one-way syncing of Android/Google device calendars with a local edit-override layer. |
 | **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, best start time, weekly completions, and 14 achievement badges with progress. |
 
 Each item can have notes, an optional time, a reminder, and one photo (compressed and stored locally in IndexedDB).
@@ -80,6 +89,21 @@ Settings (gear on Today) holds reminders, notification & exact-alarm permissions
   - Grant **Phone notifications** in Settings.
   - Grant **Exact reminder timing** (Android’s *Alarms & reminders* screen) for minute-accurate delivery. Without it, Cadence falls back to inexact alarms (still delivered, but Android may delay them, especially in Doze).
 - **Web/PWA:** reminders are checked while Cadence is open (and within 24 h of opening it). Use the Android app for true background reminders.
+
+## Google Calendar sync (Android)
+
+Cadence can mirror the calendars already synced onto your phone — including Google Calendar — into Schedule. It reads Android's CalendarProvider with the Calendar permission, makes no network requests, and keeps everything on the phone.
+
+- **One-way with local overrides:** Google/device data is the base layer. Edits made in Cadence live in a separate local override layer keyed by source event ID + calendar ID, so sync never overwrites them and nothing is written back to Google Calendar. Imported calendars can be renamed/recoloured/removed, and imported events can be edited or hidden. Each edited event and calendar has **Reset to Google version**.
+- **Google-side changes:** if Google changes a field you also overrode, your edit is kept and a small **changed in Google** marker appears. If Google deletes a source event, its local override is removed.
+- **Deletes and restore:** deleting an imported event creates a local tombstone, so it stays hidden after sync. Removed imported calendars stay hidden too. **Settings → Google Calendar** shows the hidden count and a **Restore hidden items** button.
+- **Recurring events:** each occurrence is imported as a concrete entry. For now edits and deletes apply to the whole series; per-occurrence edits are not supported yet.
+- **No duplicate reminders:** Google Calendar keeps sending its own event notifications; imported events do not copy reminder rows into Cadence.
+- **Automatic:** sync runs when Cadence opens or returns to the foreground, and from **Settings → Google Calendar → Sync device calendars now**. It covers occurrences from one year back to two years ahead; recurring events arrive as expanded occurrences.
+- **Separate calendars:** each device calendar becomes its own Cadence calendar. If two calendars share a display name, the account name is appended (for example `Family · you@gmail.com`) so they stay distinct.
+- **Colours:** exact Android ARGB colours are converted to custom hex colours (not snapped to presets). An event's `EVENT_COLOR` wins when set; otherwise `EVENT_COLOR_KEY` is resolved from `CalendarContract.Colors`; otherwise the event inherits its calendar colour. Event text picks dark or light ink by contrast so light colours such as yellow stay readable.
+- **Toggles:** turn each imported calendar on/off in **Settings → Google Calendar** or **Schedule → Calendars**, the same way as local calendar visibility. Turning a device calendar off in Google Calendar or removing it from the phone removes its base calendar and events on the next sync (local overrides for removed items are dropped).
+- **Backups:** overrides, tombstones and base device data are included in backup export/import.
 
 ## Focus + Unplug “No time left” mode
 
@@ -106,8 +130,9 @@ Cadence replaces the daily usage budget with the **strict Focus timer**:
   | News & Reading | Google News (`com.google.android.apps.magazines`), Flipboard (`flipboard.app`), Reddit (`com.reddit.frontpage`) |
 
   When one of those apps comes to the foreground during a session, Cadence sends you home and shows a full-screen **“No time left”** lock overlay with the remaining time. It cannot be dismissed with Back or Home; a *Return to Cadence* button takes you back to your session. No screen content is read, stored or sent anywhere. Unplug’s optional in-app tab blockers (Reels/Shorts/Spotlight, off by default in Unplug) are not part of app-level blocking and are not included; custom apps added to Unplug on your phone are not readable from another app’s private storage, so Cadence uses Unplug’s default blocklist.
-- **Strict mode:** a started Focus session has no pause, stop, finish-early or discard path — not in the UI, not in the native bridge. The countdown is held by an Android **foreground service** (with an ongoing countdown notification) plus a backup alarm, so it keeps running if you switch apps, lock the screen, or swipe Cadence away. Reopening Cadence restores the running session from native storage.
-- When the timer reaches zero, the session completes on its own, a **“Focus complete”** notification appears, the session is logged, and **No time left mode turns off automatically** (the native active session is cleared, so the accessibility service stops blocking).
+- **Strict mode:** a started Focus session or interval plan has no pause, stop, finish-early or discard path — not in the UI, not in the native bridge. The countdown is held by an Android **foreground service** (with an ongoing countdown notification) plus a backup alarm, so it keeps running if you switch apps, lock the screen, or swipe Cadence away. Reopening Cadence restores the running plan from native storage.
+- **Interval plans:** with **Intervals** selected, a plan runs focus → break → focus → … and ends after its final focus block (no trailing break). A break is active time too, so the plan can’t be cancelled during it. While a focus block runs, blocked apps are locked exactly as in a single session. When a focus block ends, the native layer shows a **“Break time”** notification, the ongoing notification switches to break countdown, and **No time left mode turns off** so blocked apps open normally. When the break ends, the next focus block starts on its own, a **“Break over — focus resumed”** notification appears, and **No time left mode turns back on** — even if the phone stayed in the same blocked app for the whole break. Each focus block is queued and logged separately; breaks add no focus minutes.
+- When the timer reaches zero (single session, or the final focus block of a plan), the session completes on its own, a **“Focus complete”** notification appears, every finished focus block is logged, and **No time left mode turns off automatically** (the native active plan is cleared, so the accessibility service stops blocking).
 - **Be honest about the boundary:** like Unplug, this is a commitment device, not a security boundary. Someone can still disable the accessibility service in Android settings, clear app data, or uninstall Cadence. What it does guarantee is that inside Cadence there is no way to cancel a running session.
 
 ## Android permissions to grant on your phone
@@ -118,6 +143,7 @@ Open Cadence → **Settings** (gear on Today) — every permission below is also
 | --- | --- | --- |
 | **Notifications** | Settings → Phone notifications → Allow (system dialog) | Background reminders + “Focus complete” alert. |
 | **Alarms & reminders** (exact alarms) | Settings → Exact reminder timing → Allow (Android 12+) | Fires reminders at the exact minute you chose. Optional: if skipped, reminders still arrive as inexact alarms and may be delayed. |
+| **Calendar** | Settings → Google Calendar → Allow | Reads events from Google Calendar / calendars synced on the phone into Schedule. One-way import with local edits; no internet needed. |
 | **Cadence focus blocker** (Accessibility) | Settings → Focus blocking → Accessibility service → Enable → toggle **Cadence focus blocker** on | Sees which app is open during Focus and returns blocked apps home. On Android 13+ sideloaded apps: first open **Settings → Apps → Cadence → three-dot menu → Allow restricted settings**, otherwise the toggle is greyed out. |
 | **Display over other apps** | Settings → Focus blocking → Display over other apps → Allow | Draws the full-screen “No time left” lock over blocked apps. |
 | **Background reliability** | Cadence Settings → Focus blocking → Background reliability → **Allow** (one-tap “ignore battery optimizations” dialog); also allow background activity and auto-launch from **App info** | Keeps the focus timer, completion alarm and accessibility service alive on aggressive phones, especially **ColorOS** (OPPO / OnePlus / Realme). |
@@ -142,10 +168,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.4.3.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.4.3.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.4.3.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.4.3.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.4.3.apk`.
+1. Get `cadence-0.5.0.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.5.0.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.5.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.5.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.5.0.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
@@ -192,7 +218,7 @@ npm run android:apk    # web build → cap sync → signed release APK in ./rele
 | --- | --- |
 | Items, subjects, sessions, completion log, settings | WebView `localStorage["cadence:v1"]` |
 | Item photos | WebView IndexedDB `cadence-photos` |
-| Active strict focus session | Native `SharedPreferences` (`cadence_focus`) on Android; `localStorage["cadence:timer:v2"]` in the browser |
+| Active strict focus plan (single or interval schedule) | Native `SharedPreferences` (`cadence_focus`) on Android; `localStorage["cadence:timer:v2"]` in the browser |
 | Scheduled reminder notifications | Android AlarmManager via `@capacitor/local-notifications` |
 
 Nothing is sent anywhere; the web bundle is local and fonts are bundled. The app requests no network permission: Capacitor loads the bundle from local app assets through its in-memory WebView asset loader.
@@ -210,7 +236,7 @@ Nothing is sent anywhere; the web bundle is local and fonts are bundled. The app
 ```
 src/                              React + TypeScript web layer (shared by PWA and Android)
   components/focus/FocusView.tsx  Focus container: header, subject actions, composition
-  components/focus/FocusTimer.tsx timer card, ring, subject/length pickers
+  components/focus/FocusTimer.tsx timer card, ring, subject/length/schedule pickers
   components/focus/SubjectManager.tsx  new/manage subjects bottom sheet
   components/focus/FocusBlockingStatus.tsx  strict-mode + app-blocking status
   components/focus/FocusStats.tsx recent session history
@@ -234,18 +260,18 @@ src/                              React + TypeScript web layer (shared by PWA an
   lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin
   lib/unplugBlocklist.ts          Unplug's default blocked apps (12 packages)
   lib/blocklist.ts                package-name validation + blocklist normalization
-  lib/focusDuration.ts            custom duration parsing (5-180 min) + end-time label
-  lib/focusSession.ts             FocusSession type + web fallback persistence
+  lib/focusDuration.ts            focus/break/rounds parsing (5-180 / 1-60 / 1-99) + end labels
+  lib/focusSession.ts             plan timing (focus/break phases), block splitting + web fallback persistence
   lib/{dates,recurrence,reminders,storage,photos,image,notifications,ids}.ts
   store/AppStore.tsx              reducer + context + localStorage persistence
   styles.css                      design tokens + all styles
 android/app/src/main/java/com/nightcookie3954/cadence/
   MainActivity.java               registers CadenceNativePlugin
   CadenceNativePlugin.java        Capacitor bridge (start/get focus state, permissions, blocklist, installed apps)
-  FocusSessionStore.java          native session + blocklist SharedPreferences
-  FocusSessionManager.java        strict lifecycle, alarm scheduling, erase, boot restore, channels
-  FocusTimerService.java          foreground service with live countdown notification
-  FocusAlarmReceiver.java         exact completion backup for Doze
+  FocusSessionStore.java          native plan/phase timing, pending queue + blocklist SharedPreferences
+  FocusSessionManager.java        strict lifecycle, focus/break transitions, alerts, erase, boot restore
+  FocusTimerService.java          foreground service advancing phases with live countdown notification
+  FocusAlarmReceiver.java         exact focus/break boundary backup for Doze
   FocusBootReceiver.java          BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED restore (never creates sessions)
   NoTimeLeftAccessibilityService.java  “No time left” blocker, adapted from Unplug by WhatTFF (GPL-3.0)
 android/app/src/test/java/com/nightcookie3954/cadence/FocusLifecycleTest.java

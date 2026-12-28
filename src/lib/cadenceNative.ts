@@ -48,7 +48,12 @@ export interface StartFocusOptions {
   subjectId: string;
   subjectName: string;
   color: string;
+  /** Focus block length in minutes. */
   durationMinutes: number;
+  /** Break length between focus blocks in minutes. 0 = no breaks. */
+  breakMinutes: number;
+  /** Number of focus blocks in the plan. 1 = a single session. */
+  rounds: number;
 }
 
 export interface CadenceNativePlugin {

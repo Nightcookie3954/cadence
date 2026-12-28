@@ -1,19 +1,8 @@
 import { useEffect } from 'react';
 import { useApp } from '../store/AppStore';
 import { CadenceNative, isNativePlatform } from '../lib/cadenceNative';
-import type { FocusSession } from '../lib/focusSession';
+import { toStudySession } from '../lib/focusSession';
 import { drainPendingCompletions } from '../lib/pendingCompletions';
-
-function toStudySession(s: FocusSession) {
-  return {
-    id: s.id,
-    subjectId: s.subjectId,
-    subjectName: s.subjectName,
-    minutes: s.durationMinutes,
-    startedAt: new Date(s.startedAt).toISOString(),
-    endedAt: new Date(s.endsAt).toISOString(),
-  };
-}
 
 /**
  * On Android, a strict Focus session can finish while the user is on another

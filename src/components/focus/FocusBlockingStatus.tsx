@@ -1,4 +1,5 @@
 import type { NativeBlockingStatus } from '../../lib/cadenceNative';
+import type { FocusPhase } from '../../lib/focusSession';
 import { Icon } from '../Icons';
 
 interface Props {
@@ -6,20 +7,40 @@ interface Props {
   blockingOn: boolean;
   blockStatus: NativeBlockingStatus;
   onOpenSettings: () => void;
+  phase: FocusPhase;
+  rounds: number;
 }
 
-/** Strict-mode banner and Android app-blocking status shown during a session. */
-export function FocusBlockingStatus({ isNative, blockingOn, blockStatus, onOpenSettings }: Props) {
+/** Strict-mode banner and Android app-blocking status shown during a running plan. */
+export function FocusBlockingStatus({
+  isNative,
+  blockingOn,
+  blockStatus,
+  onOpenSettings,
+  phase,
+  rounds,
+}: Props) {
+  const onBreak = phase === 'break';
   return (
-    <div className="strict-area">
-      <div className="strict-badge">
-        <Icon name="lock" size={13} strokeWidth={2.4} />
-        Strict mode · can’t be paused, stopped or cancelled
+    <div className={`strict-area${onBreak ? ' is-break' : ''}`}>
+      <div className={`strict-badge${onBreak ? ' break-badge' : ''}`}>
+        <Icon name={onBreak ? 'leaf' : 'lock'} size={13} strokeWidth={2.4} />
+        {onBreak
+          ? 'Break · apps are unlocked until the break ends'
+          : rounds > 1
+            ? 'Strict plan · can’t be paused, stopped or cancelled'
+            : 'Strict mode · can’t be paused, stopped or cancelled'}
       </div>
       {isNative ? (
-        blockingOn ? (
+        onBreak && blockingOn ? (
+          <p className="timer-hint break-on">
+            Break time — blocked apps are unlocked. App blocking turns back on automatically when
+            the break ends.
+          </p>
+        ) : blockingOn ? (
           <p className="timer-hint strict-on">
-            No time left mode is on — the apps Unplug blocks stay locked until the timer ends.
+            No time left mode is on — the apps Unplug blocks stay locked{' '}
+            {rounds > 1 ? 'until this focus block ends.' : 'until the timer ends.'}
           </p>
         ) : (
           <div className="blocking-warning" role="alert">
@@ -33,10 +54,14 @@ export function FocusBlockingStatus({ isNative, blockingOn, blockStatus, onOpenS
             </button>
           </div>
         )
+      ) : onBreak ? (
+        <p className="timer-hint break-on">
+          Break time — the next focus block starts on its own when the break ends.
+        </p>
       ) : (
         <p className="timer-hint strict-on">
-          The countdown keeps running even if you close Cadence — it ends on its own when time is
-          up.
+          The countdown keeps running even if you close Cadence — it moves through breaks and ends
+          on its own when the plan is done.
         </p>
       )}
     </div>

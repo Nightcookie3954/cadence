@@ -58,6 +58,8 @@ public class CadenceNativePlugin extends Plugin {
         String subjectName = call.getString("subjectName");
         String color = call.getString("color", "#2f6b5e");
         Integer duration = call.getInt("durationMinutes");
+        Integer breakMinutes = call.getInt("breakMinutes", 0);
+        Integer rounds = call.getInt("rounds", 1);
 
         if (
             id == null ||
@@ -68,7 +70,13 @@ public class CadenceNativePlugin extends Plugin {
             subjectName.isEmpty() ||
             duration == null ||
             duration <= 0 ||
-            duration > 24 * 60
+            duration > 24 * 60 ||
+            breakMinutes == null ||
+            breakMinutes < 0 ||
+            breakMinutes > 24 * 60 ||
+            rounds == null ||
+            rounds < 1 ||
+            rounds > FocusSessionStore.MAX_ROUNDS
         ) {
             call.reject("Invalid focus session");
             return;
@@ -81,7 +89,9 @@ public class CadenceNativePlugin extends Plugin {
             subjectId,
             subjectName,
             color == null ? "#2f6b5e" : color,
-            duration
+            duration,
+            breakMinutes,
+            rounds
         );
         if (session == null) {
             call.reject("A focus session is already running");

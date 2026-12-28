@@ -2,12 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Subject } from '../types';
 import { useApp } from '../store/AppStore';
 import { newId } from '../lib/ids';
+import { formatMinutes } from '../lib/dates';
 import {
+  buildFocusSession,
   clearWebFocusSession,
+  completedFocusBlocks,
+  focusPhaseAt,
   loadWebFocusSession,
+  MAX_PLAN_ROUNDS,
   saveWebFocusSession,
+  toStudySession,
   type FocusSession,
 } from '../lib/focusSession';
+import { formatTimeOfDay } from '../lib/focusDuration';
 import {
   CadenceNative,
   FOCUS_RESET_EVENT,
@@ -17,9 +24,16 @@ import {
 } from '../lib/cadenceNative';
 import { requestNativeNotificationPermission } from '../lib/nativeReminders';
 
-export interface JustFinished {
-  subjectName: string;
-  minutes: number;
+export interface FocusPlanInput {
+  focusMinutes: number;
+  breakMinutes: number;
+  rounds: number;
+}
+
+export interface FocusNotice {
+  tone: 'done' | 'break' | 'info';
+  title: string;
+  subtitle: string;
 }
 
 const isNative = isNativePlatform();
@@ -55,12 +69,66 @@ function playChime(): void {
   }
 }
 
-/** Strict focus session lifecycle: restore, tick, auto-finish and native sync. */
-export function useFocusSession(selectedSubject: Subject | null, durationMin: number) {
+function vibrate(): void {
+  try {
+    navigator.vibrate?.([120, 70, 160]);
+  } catch {
+    /* vibration is a nice-to-have */
+  }
+}
+
+function phaseKey(session: FocusSession, now: number): string | null {
+  const info = focusPhaseAt(session, now);
+  return info ? `${session.id}|${info.phase}|${info.round}` : null;
+}
+
+function finishNotice(session: FocusSession): FocusNotice {
+  const totalMinutes = session.durationMinutes * session.rounds;
+  if (session.rounds === 1) {
+    return {
+      tone: 'done',
+      title: `${session.durationMinutes} min of ${session.subjectName} logged`,
+      subtitle: 'Session complete — nicely done.',
+    };
+  }
+  return {
+    tone: 'done',
+    title: `${formatMinutes(totalMinutes)} of ${session.subjectName} logged`,
+    subtitle: `Focus plan complete — ${session.rounds} × ${session.durationMinutes} min. Nicely done.`,
+  };
+}
+
+function breakNotice(session: FocusSession, now: number): FocusNotice {
+  const info = focusPhaseAt(session, now);
+  const resumesAt = formatTimeOfDay(info?.phaseEndsAt ?? now);
+  return {
+    tone: 'break',
+    title: `Break time · ${session.breakMinutes} min`,
+    subtitle: `Round ${info?.round ?? 1} of ${session.rounds} done — apps are unlocked. Focus resumes at ${resumesAt}.`,
+  };
+}
+
+function resumeNotice(session: FocusSession, now: number): FocusNotice {
+  const info = focusPhaseAt(session, now);
+  const round = info?.round ?? 2;
+  const endsAt = formatTimeOfDay(info?.phaseEndsAt ?? now);
+  const ending =
+    round >= session.rounds
+      ? `Final round — blocked apps stay locked until ${endsAt}.`
+      : `Blocked apps are locked again. Next break at ${endsAt}.`;
+  return {
+    tone: 'info',
+    title: `Focus resumed · round ${round} of ${session.rounds}`,
+    subtitle: ending,
+  };
+}
+
+/** Strict focus plan lifecycle: restore, tick, phase transitions, auto-finish and native sync. */
+export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlanInput) {
   const { dispatch } = useApp();
   const [session, setSession] = useState<FocusSession | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
-  const [justFinished, setJustFinished] = useState<JustFinished | null>(null);
+  const [notice, setNotice] = useState<FocusNotice | null>(null);
   const [blockStatus, setBlockStatus] = useState<NativeBlockingStatus>({
     accessibilityEnabled: false,
     overlayAllowed: false,
@@ -68,37 +136,19 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const finalizingRef = useRef<string | null>(null);
+  const loggedWebBlocksRef = useRef<Set<string>>(new Set());
+  const lastPhaseKeyRef = useRef<string | null>(null);
+  const activeBeforeRef = useRef<FocusSession | null>(null);
 
-  const completeSession = useCallback(
-    (s: FocusSession) => {
-      // The session id doubles as the study-session id, so the reducer ignores
-      // a second completion if the native side and UI ever race.
-      dispatch({
-        type: 'logSession',
-        session: {
-          id: s.id,
-          subjectId: s.subjectId,
-          subjectName: s.subjectName,
-          minutes: s.durationMinutes,
-          startedAt: new Date(s.startedAt).toISOString(),
-          endedAt: new Date(s.endsAt).toISOString(),
-        },
-      });
-      if (isNative) {
-        void CadenceNative.acknowledgeCompletion({ id: s.id }).catch(() => {});
-      } else {
-        clearWebFocusSession();
-      }
-      finalizingRef.current = null;
-      setSession(null);
-      setNow(Date.now());
-      setJustFinished({ subjectName: s.subjectName, minutes: s.durationMinutes });
-      playChime();
-      try {
-        navigator.vibrate?.([120, 70, 160]);
-      } catch {
-        /* vibration is a nice-to-have */
-      }
+  const announce = useCallback((next: FocusNotice) => {
+    setNotice(next);
+    playChime();
+    vibrate();
+  }, []);
+
+  const logBlock = useCallback(
+    (block: FocusSession) => {
+      dispatch({ type: 'logSession', session: toStudySession(block) });
     },
     [dispatch],
   );
@@ -109,12 +159,36 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
         accessibilityEnabled: state.accessibilityEnabled,
         overlayAllowed: state.overlayAllowed,
       });
-      // Log every queued completion (oldest first); none can overwrite another.
-      for (const pending of state.pendingCompletions ?? []) completeSession(pending);
-      setSession(state.active);
-      if (state.active) setNow(Date.now());
+
+      // Log every queued focus block (oldest first); ids make retries idempotent.
+      for (const pending of state.pendingCompletions ?? []) {
+        logBlock(pending);
+        void CadenceNative.acknowledgeCompletion({ id: pending.id }).catch(() => {});
+      }
+
+      const previous = activeBeforeRef.current;
+      const nowMs = Date.now();
+      if (state.active) {
+        if (!previous || previous.id !== state.active.id) {
+          lastPhaseKeyRef.current = phaseKey(state.active, nowMs);
+          loggedWebBlocksRef.current = new Set();
+        }
+        activeBeforeRef.current = state.active;
+        finalizingRef.current = null;
+        setSession(state.active);
+        setNow(nowMs);
+        return;
+      }
+
+      activeBeforeRef.current = null;
+      lastPhaseKeyRef.current = null;
+      setSession(null);
+      setNow(nowMs);
+      if (previous && nowMs >= previous.endsAt) {
+        announce(finishNotice(previous));
+      }
     },
-    [completeSession],
+    [announce, logBlock],
   );
 
   // Restore an active session on mount (native store on Android, localStorage in the browser).
@@ -129,18 +203,18 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
     } else {
       const saved = loadWebFocusSession();
       if (saved) {
-        if (Date.now() >= saved.endsAt) {
-          completeSession(saved);
-        } else {
-          setSession(saved);
-          setNow(Date.now());
-        }
+        const nowMs = Date.now();
+        activeBeforeRef.current = saved;
+        loggedWebBlocksRef.current = new Set();
+        lastPhaseKeyRef.current = phaseKey(saved, nowMs) ?? `${saved.id}|done`;
+        setSession(saved);
+        setNow(nowMs);
       }
     }
     return () => {
       alive = false;
     };
-  }, [applyNativeState, completeSession]);
+  }, [applyNativeState]);
 
   // On Android, pick up completions that happened while Cadence was backgrounded,
   // and react immediately when "Erase everything" clears the native focus state.
@@ -154,7 +228,9 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
     };
     const onReset = () => {
       finalizingRef.current = null;
-      setJustFinished(null);
+      activeBeforeRef.current = null;
+      lastPhaseKeyRef.current = null;
+      setNotice(null);
       setStartError(null);
       CadenceNative.getFocusState()
         .then(applyNativeState)
@@ -170,7 +246,7 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
     };
   }, [applyNativeState]);
 
-  // Tick the countdown while a session is running.
+  // Tick the countdown while a plan is running.
   useEffect(() => {
     if (!session) return;
     setNow(Date.now());
@@ -178,40 +254,69 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
     return () => window.clearInterval(id);
   }, [session]);
 
-  // Finish automatically at zero. There is deliberately no pause/stop path.
+  // Browser fallback: log each focus block as it finishes, and clear the plan at the end.
+  useEffect(() => {
+    if (isNative || !session) return;
+    for (const block of completedFocusBlocks(session, now)) {
+      if (loggedWebBlocksRef.current.has(block.id)) continue;
+      loggedWebBlocksRef.current.add(block.id);
+      logBlock(block);
+    }
+    if (now >= session.endsAt) {
+      clearWebFocusSession();
+      activeBeforeRef.current = null;
+      setSession(null);
+      announce(finishNotice(session));
+    }
+  }, [session, now, logBlock, announce]);
+
+  // Announce focus/break transitions while the plan keeps running.
   useEffect(() => {
     if (!session) return;
-    if (now < session.endsAt) return;
+    const info = focusPhaseAt(session, now);
+    const key = info ? `${session.id}|${info.phase}|${info.round}` : `${session.id}|done`;
+    const previous = lastPhaseKeyRef.current;
+    if (previous === null) {
+      lastPhaseKeyRef.current = key;
+      return;
+    }
+    if (previous === key) return;
+    lastPhaseKeyRef.current = key;
+    if (!info) return;
+    if (info.phase === 'break') {
+      announce(breakNotice(session, now));
+    } else if (info.round > 1) {
+      announce(resumeNotice(session, now));
+    }
+  }, [session, now, announce]);
+
+  // Android: finalise the plan at zero. The native service normally got there first.
+  useEffect(() => {
+    if (!isNative || !session || now < session.endsAt) return;
     if (finalizingRef.current === session.id) return;
     finalizingRef.current = session.id;
-
-    if (isNative) {
-      CadenceNative.getFocusState()
-        .then((state) => {
-          if ((state.pendingCompletions ?? []).length > 0) {
-            applyNativeState(state);
-            return;
-          }
-          if (!state.active || state.active.id !== session.id) {
-            completeSession(session);
-            return;
-          }
+    CadenceNative.getFocusState()
+      .then((state) => {
+        if (state.active?.id === session.id) {
           // Native clock is a hair behind the WebView clock — retry on the next tick.
           finalizingRef.current = null;
-        })
-        .catch(() => {
-          finalizingRef.current = null;
-        });
-    } else {
-      completeSession(session);
-    }
-  }, [now, session, applyNativeState, completeSession]);
+          return;
+        }
+        applyNativeState(state);
+      })
+      .catch(() => {
+        finalizingRef.current = null;
+      });
+  }, [now, session, applyNativeState]);
 
   const startTimer = async () => {
     if (starting || session || !selectedSubject) return;
     setStarting(true);
     setStartError(null);
     const id = newId('focus');
+    const focusMinutes = Math.max(1, Math.round(plan.focusMinutes));
+    const breakMinutes = Math.max(0, Math.round(plan.breakMinutes));
+    const rounds = Math.min(MAX_PLAN_ROUNDS, Math.max(1, Math.round(plan.rounds)));
     try {
       if (isNative) {
         try {
@@ -224,30 +329,40 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           color: selectedSubject.color,
-          durationMinutes: durationMin,
+          durationMinutes: focusMinutes,
+          breakMinutes,
+          rounds,
         });
+        const nowMs = Date.now();
         finalizingRef.current = null;
-        setJustFinished(null);
+        activeBeforeRef.current = result.session;
+        lastPhaseKeyRef.current = phaseKey(result.session, nowMs);
+        loggedWebBlocksRef.current = new Set();
+        setNotice(null);
         setBlockStatus({
           accessibilityEnabled: result.accessibilityEnabled,
           overlayAllowed: result.overlayAllowed,
         });
         setSession(result.session);
-        setNow(Date.now());
+        setNow(nowMs);
       } else {
         const t0 = Date.now();
-        const fresh: FocusSession = {
+        const fresh = buildFocusSession({
           id,
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           color: selectedSubject.color,
-          durationMinutes: durationMin,
+          focusMinutes,
+          breakMinutes,
+          rounds,
           startedAt: t0,
-          endsAt: t0 + durationMin * 60_000,
-        };
+        });
         saveWebFocusSession(fresh);
         finalizingRef.current = null;
-        setJustFinished(null);
+        activeBeforeRef.current = fresh;
+        lastPhaseKeyRef.current = phaseKey(fresh, t0);
+        loggedWebBlocksRef.current = new Set();
+        setNotice(null);
         setSession(fresh);
         setNow(t0);
       }
@@ -268,8 +383,8 @@ export function useFocusSession(selectedSubject: Subject | null, durationMin: nu
   return {
     session,
     now,
-    justFinished,
-    dismissJustFinished: () => setJustFinished(null),
+    notice,
+    dismissNotice: () => setNotice(null),
     blockStatus,
     starting,
     startError,

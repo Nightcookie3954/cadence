@@ -9,6 +9,8 @@ function session(id: string, minutes = 25): FocusSession {
     subjectName: 'Maths',
     color: '#2f6b5e',
     durationMinutes: minutes,
+    breakMinutes: 0,
+    rounds: 1,
     startedAt: 1_000_000,
     endsAt: 1_000_000 + minutes * 60_000,
   };

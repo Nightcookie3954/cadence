@@ -57,6 +57,7 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
         public void onReceive(Context context, Intent intent) {
             if (intent != null && ACTION_CLEAR_FOCUS.equals(intent.getAction())) {
                 removeOverlay();
+                cancelBreakEndCheck();
             }
         }
     };
@@ -67,11 +68,43 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
     private Runnable overlayTick;
     private long lastBlockedAt = 0L;
     private String lastBlockedPackage = "";
+    /** Last app seen in front, so blocking can resume when a break ends in place. */
+    private String lastForegroundPackage;
+    /** Round key of the break whose end is already scheduled, or null. */
+    private String breakCheckKey;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable overlayDismiss = new Runnable() {
         @Override
         public void run() {
             removeOverlay();
+        }
+    };
+    /**
+     * Fires just after a break ends. If the user stayed in a blocked app for
+     * the whole break, no new window event arrives — re-evaluate the last
+     * foreground app so blocking turns back on automatically.
+     */
+    private final Runnable breakEndCheck = new Runnable() {
+        @Override
+        public void run() {
+            breakCheckKey = null;
+            FocusSessionStore.Session active = FocusSessionStore.readActive(
+                NoTimeLeftAccessibilityService.this
+            );
+            long now = System.currentTimeMillis();
+            if (active == null) return;
+            if (!active.isRunning(now)) {
+                removeOverlay();
+                FocusSessionManager.completeIfDue(NoTimeLeftAccessibilityService.this);
+                return;
+            }
+            if (active.isBreakAt(now)) {
+                // Woke a hair early — wait for the actual break end.
+                scheduleBreakEndCheck(active, now);
+                return;
+            }
+            String pkg = lastForegroundPackage;
+            if (pkg != null) handleForeground(pkg);
         }
     };
 
@@ -105,21 +138,32 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
     private void handleForeground(String pkg) {
         if (pkg == null || pkg.isEmpty()) return;
         if (pkg.equals(getPackageName())) return; // Cadence itself is always allowed.
+        lastForegroundPackage = pkg;
 
         FocusSessionStore.Session active = FocusSessionStore.readActive(this);
         if (active == null) {
+            cancelBreakEndCheck();
             if (overlayView != null) removeOverlay();
             return;
         }
 
         long now = System.currentTimeMillis();
-        if (now >= active.endsAt) {
-            // Timer is up: "No time left" mode turns itself off.
+        if (!active.isRunning(now)) {
+            // Plan is over: "No time left" mode turns itself off.
             removeOverlay();
+            cancelBreakEndCheck();
             FocusSessionManager.completeIfDue(this);
             return;
         }
 
+        if (active.isBreakAt(now)) {
+            // Break: never block, and make sure blocking resumes when it ends.
+            removeOverlay();
+            scheduleBreakEndCheck(active, now);
+            return;
+        }
+
+        cancelBreakEndCheck();
         if (!FocusSessionStore.isBlocked(this, pkg)) return;
         if (overlayView != null) return;
         if (pkg.equals(lastBlockedPackage) && now - lastBlockedAt < BLOCK_DEBOUNCE_MS) return;
@@ -127,6 +171,22 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
         lastBlockedPackage = pkg;
         lastBlockedAt = now;
         blockApp(pkg);
+    }
+
+    /** Schedules one re-check at the end of the current break. */
+    private void scheduleBreakEndCheck(FocusSessionStore.Session active, long now) {
+        long breakEndsAt = active.phaseEndsAt(now);
+        String key = active.id + "|" + active.currentRound(now);
+        if (key.equals(breakCheckKey)) return;
+        breakCheckKey = key;
+        handler.removeCallbacks(breakEndCheck);
+        handler.postDelayed(breakEndCheck, Math.max(0L, breakEndsAt - now) + 150L);
+    }
+
+    private void cancelBreakEndCheck() {
+        if (breakCheckKey == null) return;
+        breakCheckKey = null;
+        handler.removeCallbacks(breakEndCheck);
     }
 
     /** Sends the blocked app home, then shows the unclosable "No time left" lock overlay. */
@@ -236,12 +296,20 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
                         NoTimeLeftAccessibilityService.this
                     );
                     long now = System.currentTimeMillis();
-                    if (current == null || now >= current.endsAt) {
+                    if (current == null || !current.isRunning(now)) {
                         removeOverlay();
+                        cancelBreakEndCheck();
                         FocusSessionManager.completeIfDue(NoTimeLeftAccessibilityService.this);
                         return;
                     }
-                    countdown.setText(formatRemaining(current.endsAt - now));
+                    if (!current.isFocusAt(now)) {
+                        // Focus block ended: unlock apps for the break and make
+                        // sure blocking returns when the break is over.
+                        removeOverlay();
+                        scheduleBreakEndCheck(current, now);
+                        return;
+                    }
+                    countdown.setText(formatRemaining(current.phaseEndsAt(now) - now));
                     handler.postDelayed(this, 500L);
                 }
             };
@@ -395,6 +463,7 @@ public class NoTimeLeftAccessibilityService extends AccessibilityService {
     @Override
     public void onDestroy() {
         removeOverlay();
+        cancelBreakEndCheck();
         try {
             unregisterReceiver(clearReceiver);
         } catch (Exception ignored) {

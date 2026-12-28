@@ -35,8 +35,9 @@ echo "==> Syncing Capacitor Android project"
 # conflict copies behind, which Gradle rejects in resource folders).
 rm -rf android/app/src/main/assets/public
 npx cap sync android
-find android/app/src/main/assets/public android/capacitor-cordova-android-plugins \
-  -type f -name "* 2.*" -delete 2>/dev/null || true
+find android/app/src/main/assets/public android/app/src/main/res \
+  android/capacitor-cordova-android-plugins node_modules/@capacitor \
+  -type f -name "* [0-9].*" -delete 2>/dev/null || true
 
 echo "==> Building release APK"
 (
