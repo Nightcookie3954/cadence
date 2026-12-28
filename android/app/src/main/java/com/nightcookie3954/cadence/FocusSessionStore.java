@@ -70,11 +70,13 @@ final class FocusSessionStore {
         final int breakMinutes;
         /** Number of focus blocks in the plan. */
         final int rounds;
+        /** Alarm setting captured when the plan started. */
+        final boolean alarmEnabled;
         final long startedAt;
         /** End of the final focus block (never includes a trailing break). */
         final long endsAt;
 
-        /** Single-session plan (legacy shape: no breaks, one round). */
+        /** Single-session plan (legacy shape: no breaks, one round, alarm on). */
         Session(
             String id,
             String subjectId,
@@ -84,7 +86,7 @@ final class FocusSessionStore {
             long startedAt,
             long endsAt
         ) {
-            this(id, subjectId, subjectName, color, durationMinutes, 0, 1, startedAt, endsAt);
+            this(id, subjectId, subjectName, color, durationMinutes, 0, 1, true, startedAt, endsAt);
         }
 
         Session(
@@ -98,6 +100,32 @@ final class FocusSessionStore {
             long startedAt,
             long endsAt
         ) {
+            this(
+                id,
+                subjectId,
+                subjectName,
+                color,
+                durationMinutes,
+                breakMinutes,
+                rounds,
+                true,
+                startedAt,
+                endsAt
+            );
+        }
+
+        Session(
+            String id,
+            String subjectId,
+            String subjectName,
+            String color,
+            int durationMinutes,
+            int breakMinutes,
+            int rounds,
+            boolean alarmEnabled,
+            long startedAt,
+            long endsAt
+        ) {
             this.id = id;
             this.subjectId = subjectId;
             this.subjectName = subjectName;
@@ -105,6 +133,7 @@ final class FocusSessionStore {
             this.durationMinutes = durationMinutes;
             this.breakMinutes = Math.max(0, breakMinutes);
             this.rounds = Math.max(1, rounds);
+            this.alarmEnabled = alarmEnabled;
             this.startedAt = startedAt;
             this.endsAt = endsAt;
         }
@@ -213,6 +242,7 @@ final class FocusSessionStore {
                 out.put("durationMinutes", durationMinutes);
                 out.put("breakMinutes", breakMinutes);
                 out.put("rounds", rounds);
+                out.put("alarmEnabled", alarmEnabled);
                 out.put("startedAt", startedAt);
                 out.put("endsAt", endsAt);
             } catch (JSONException ignored) {
@@ -232,6 +262,7 @@ final class FocusSessionStore {
                 int duration = o.optInt("durationMinutes", 0);
                 int breakMinutes = o.optInt("breakMinutes", 0);
                 int rounds = o.optInt("rounds", 1);
+                boolean alarmEnabled = o.optBoolean("alarmEnabled", true);
                 long startedAt = o.optLong("startedAt", 0L);
                 long endsAt = o.optLong("endsAt", 0L);
                 if (
@@ -247,7 +278,18 @@ final class FocusSessionStore {
                 ) {
                     return null;
                 }
-                return new Session(id, subjectId, subjectName, color, duration, breakMinutes, rounds, startedAt, endsAt);
+                return new Session(
+                    id,
+                    subjectId,
+                    subjectName,
+                    color,
+                    duration,
+                    breakMinutes,
+                    rounds,
+                    alarmEnabled,
+                    startedAt,
+                    endsAt
+                );
             } catch (JSONException e) {
                 return null;
             }
@@ -314,6 +356,22 @@ final class FocusSessionStore {
         list.add(session);
         writePendingList(prefs(context), list);
         return true;
+    }
+
+    /**
+     * Appends several completed blocks in one read/write pass. Ids already in
+     * the queue are skipped, so repeated reconciliation stays idempotent.
+     */
+    static synchronized void appendPendingBlocks(Context context, List<Session> blocks) {
+        if (blocks == null || blocks.isEmpty()) return;
+        List<Session> list = readPendingList(context);
+        boolean changed = false;
+        for (Session block : blocks) {
+            if (containsId(list, block.id)) continue;
+            list.add(block);
+            changed = true;
+        }
+        if (changed) writePendingList(prefs(context), list);
     }
 
     /** Removes a single acknowledged session from the queue. Returns true if it was present. */

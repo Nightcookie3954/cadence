@@ -59,6 +59,11 @@ export interface StudySession {
 
 export interface AppSettings {
   notificationsEnabled: boolean;
+  /**
+   * Play an alarm sound when a focus block, break or plan reaches zero.
+   * Read when a Focus session or interval plan starts.
+   */
+  focusAlarmEnabled: boolean;
   /** Packages locked while a strict Focus session runs. Empty = block none. */
   blockedPackages: string[];
 }

@@ -31,6 +31,7 @@ export function RemindersPanel({ onError, onMessage }: Props) {
   const [nativePerm, setNativePerm] = useState<NativeNotificationPermission | null>(null);
   const [exactAlarm, setExactAlarm] = useState<ExactAlarmStatus>('prompt');
   const remindersOn = data.settings.notificationsEnabled;
+  const focusAlarmOn = data.settings.focusAlarmEnabled !== false;
 
   const refreshNative = useCallback(async () => {
     setPermission(currentPermission());
@@ -66,6 +67,16 @@ export function RemindersPanel({ onError, onMessage }: Props) {
       else triggerReminderResync();
     }
     onMessage(next ? 'Reminders are on.' : 'Reminders are off. Nothing will nudge you.');
+  };
+
+  const toggleFocusAlarm = () => {
+    const next = !focusAlarmOn;
+    dispatch({ type: 'setSettings', settings: { focusAlarmEnabled: next } });
+    onMessage(
+      next
+        ? 'Focus alarm is on. A sound plays when a focus block, break or plan reaches zero.'
+        : 'Focus alarm is off. Break, Study time and Finished notices stay silent.',
+    );
   };
 
   const askForPhoneNotifications = async () => {
@@ -165,6 +176,28 @@ export function RemindersPanel({ onError, onMessage }: Props) {
             aria-label="Reminders"
             className={`switch${remindersOn ? ' on' : ''}`}
             onClick={toggleReminders}
+          >
+            <span />
+          </button>
+        </div>
+        <div className="settings-row">
+          <span className="settings-icon" aria-hidden="true">
+            <Icon name="clock" size={18} />
+          </span>
+          <div className="settings-text">
+            <strong>Focus alarm</strong>
+            <small>
+              Play a sound when a focus block, break or plan reaches zero. Used by the next focus
+              session or interval plan you start.
+            </small>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={focusAlarmOn}
+            aria-label="Focus alarm"
+            className={`switch${focusAlarmOn ? ' on' : ''}`}
+            onClick={toggleFocusAlarm}
           >
             <span />
           </button>

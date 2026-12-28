@@ -125,7 +125,8 @@ function resumeNotice(session: FocusSession, now: number): FocusNotice {
 
 /** Strict focus plan lifecycle: restore, tick, phase transitions, auto-finish and native sync. */
 export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlanInput) {
-  const { dispatch } = useApp();
+  const { data, dispatch } = useApp();
+  const alarmEnabled = data.settings.focusAlarmEnabled !== false;
   const [session, setSession] = useState<FocusSession | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
   const [notice, setNotice] = useState<FocusNotice | null>(null);
@@ -140,10 +141,12 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
   const lastPhaseKeyRef = useRef<string | null>(null);
   const activeBeforeRef = useRef<FocusSession | null>(null);
 
-  const announce = useCallback((next: FocusNotice) => {
+  const announce = useCallback((next: FocusNotice, playAlarm: boolean) => {
     setNotice(next);
-    playChime();
-    vibrate();
+    if (playAlarm) {
+      playChime();
+      vibrate();
+    }
   }, []);
 
   const logBlock = useCallback(
@@ -185,7 +188,7 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
       setSession(null);
       setNow(nowMs);
       if (previous && nowMs >= previous.endsAt) {
-        announce(finishNotice(previous));
+        announce(finishNotice(previous), previous.alarmEnabled !== false);
       }
     },
     [announce, logBlock],
@@ -266,7 +269,7 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
       clearWebFocusSession();
       activeBeforeRef.current = null;
       setSession(null);
-      announce(finishNotice(session));
+      announce(finishNotice(session), session.alarmEnabled !== false);
     }
   }, [session, now, logBlock, announce]);
 
@@ -283,10 +286,11 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
     if (previous === key) return;
     lastPhaseKeyRef.current = key;
     if (!info) return;
+    const playAlarm = session.alarmEnabled !== false;
     if (info.phase === 'break') {
-      announce(breakNotice(session, now));
+      announce(breakNotice(session, now), playAlarm);
     } else if (info.round > 1) {
-      announce(resumeNotice(session, now));
+      announce(resumeNotice(session, now), playAlarm);
     }
   }, [session, now, announce]);
 
@@ -332,6 +336,7 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
           durationMinutes: focusMinutes,
           breakMinutes,
           rounds,
+          alarmEnabled,
         });
         const nowMs = Date.now();
         finalizingRef.current = null;
@@ -355,6 +360,7 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
           focusMinutes,
           breakMinutes,
           rounds,
+          alarmEnabled,
           startedAt: t0,
         });
         saveWebFocusSession(fresh);

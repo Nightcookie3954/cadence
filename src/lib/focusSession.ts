@@ -18,6 +18,8 @@ export interface FocusSession {
   breakMinutes: number;
   /** Number of focus blocks in the plan. 1 = a single strict session. */
   rounds: number;
+  /** Whether the start-time alarm setting plays a sound at each zero. */
+  alarmEnabled: boolean;
   /** Epoch milliseconds. */
   startedAt: number;
   /** Epoch milliseconds of the final focus block's end. */
@@ -76,6 +78,7 @@ export function isFocusSession(value: unknown): value is FocusSession {
       Number.isInteger(v.rounds) &&
       v.rounds >= 1 &&
       v.rounds <= MAX_PLAN_ROUNDS);
+  const hasValidAlarm = v.alarmEnabled === undefined || typeof v.alarmEnabled === 'boolean';
   return (
     typeof v.id === 'string' &&
     typeof v.subjectId === 'string' &&
@@ -85,6 +88,7 @@ export function isFocusSession(value: unknown): value is FocusSession {
     v.durationMinutes > 0 &&
     hasValidBreak &&
     hasValidRounds &&
+    hasValidAlarm &&
     isFiniteNumber(v.startedAt) &&
     isFiniteNumber(v.endsAt) &&
     v.endsAt > v.startedAt
@@ -102,6 +106,7 @@ export function normalizeFocusSession(session: FocusSession): FocusSession {
     durationMinutes: Math.max(1, Math.round(session.durationMinutes)),
     breakMinutes: Math.max(0, Math.round(session.breakMinutes ?? 0)),
     rounds,
+    alarmEnabled: session.alarmEnabled !== false,
     startedAt: Math.round(session.startedAt),
     endsAt: Math.round(session.endsAt),
   };
@@ -116,6 +121,7 @@ export function buildFocusSession(input: {
   focusMinutes: number;
   breakMinutes: number;
   rounds: number;
+  alarmEnabled: boolean;
   startedAt: number;
 }): FocusSession {
   const rounds = Math.min(MAX_PLAN_ROUNDS, Math.max(1, Math.round(input.rounds)));
@@ -130,6 +136,7 @@ export function buildFocusSession(input: {
     durationMinutes: focusMinutes,
     breakMinutes,
     rounds,
+    alarmEnabled: input.alarmEnabled,
     startedAt,
     endsAt: planEndsAt(startedAt, focusMinutes, breakMinutes, rounds),
   };
@@ -201,6 +208,7 @@ export function completedFocusBlocks(session: FocusSession, now: number): FocusS
       durationMinutes: session.durationMinutes,
       breakMinutes: 0,
       rounds: 1,
+      alarmEnabled: session.alarmEnabled,
       startedAt: blockStart,
       endsAt: blockEnd,
     });

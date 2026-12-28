@@ -11,6 +11,7 @@ function session(id: string, minutes = 25): FocusSession {
     durationMinutes: minutes,
     breakMinutes: 0,
     rounds: 1,
+    alarmEnabled: true,
     startedAt: 1_000_000,
     endsAt: 1_000_000 + minutes * 60_000,
   };

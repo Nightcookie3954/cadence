@@ -5,6 +5,12 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.6.0
+
+- **Fresh countdown in every phase:** the ongoing Focus notification now shows an explicit, always-positive countdown for the current focus block or break. It refreshes every second, so entering a break immediately starts a new break countdown instead of showing negative or stale seconds.
+- **Alarm at zero:** each finished focus block, finished break and finished plan plays the device alarm sound (with vibration) when the countdown reaches zero. Turn it on or off in **Settings → Reminders → Focus alarm**. The setting is captured when you start a Focus session or interval plan, so changing it later does not alter a running plan.
+- **Clear zero notifications:** the heads-up notification at zero now says **“Break time”** when a focus block ends, **“Study time”** when the break ends and app blocking turns back on, and **“Finished — well done!”** when the plan is complete. With **Focus alarm** off, these notices still appear, but silently.
+
 ### What's new in v0.5.0
 
 - **Focus intervals:** Focus now supports a repeatable timetable. Pick **Single** or **Intervals**, then set a focus block length (5–180 min), a break length (1–60 min) and a number of rounds (1–99) — for example 45 min focus, 5 min break, repeated as many times as you like.
@@ -85,6 +91,7 @@ Settings (gear on Today) holds reminders, notification & exact-alarm permissions
 - **Date-only items:** when you add a reminder, a *Time of day for the reminder* field appears (defaults to 09:00 and is fully editable). Reminders never silently pick a time for you.
 - **Recurring items** have their next occurrences scheduled ahead on the phone (90 days ahead, topped up every time you open Cadence). Overdue routines roll forward — missed occurrences never fire a burst of stale alerts.
 - **Calendar events** can have several reminders each (minutes, hours or days before the start). Every row fires once, and recurring event occurrences are scheduled ahead on Android with distinct reminder keys. Calendar events live alongside deadlines and routines in Schedule → Agenda.
+- **Focus alarm:** **Settings → Reminders → Focus alarm** decides whether a focus block, break or plan plays the device alarm sound at zero. It is read when you start a session or interval plan. With it off, Break time / Study time / Finished notifications still appear silently.
 - **Android:** reminders are real local notifications scheduled with Android alarms. They fire in the background, even when Cadence is closed or swiped away.
   - Grant **Phone notifications** in Settings.
   - Grant **Exact reminder timing** (Android’s *Alarms & reminders* screen) for minute-accurate delivery. Without it, Cadence falls back to inexact alarms (still delivered, but Android may delay them, especially in Doze).
@@ -131,8 +138,9 @@ Cadence replaces the daily usage budget with the **strict Focus timer**:
 
   When one of those apps comes to the foreground during a session, Cadence sends you home and shows a full-screen **“No time left”** lock overlay with the remaining time. It cannot be dismissed with Back or Home; a *Return to Cadence* button takes you back to your session. No screen content is read, stored or sent anywhere. Unplug’s optional in-app tab blockers (Reels/Shorts/Spotlight, off by default in Unplug) are not part of app-level blocking and are not included; custom apps added to Unplug on your phone are not readable from another app’s private storage, so Cadence uses Unplug’s default blocklist.
 - **Strict mode:** a started Focus session or interval plan has no pause, stop, finish-early or discard path — not in the UI, not in the native bridge. The countdown is held by an Android **foreground service** (with an ongoing countdown notification) plus a backup alarm, so it keeps running if you switch apps, lock the screen, or swipe Cadence away. Reopening Cadence restores the running plan from native storage.
-- **Interval plans:** with **Intervals** selected, a plan runs focus → break → focus → … and ends after its final focus block (no trailing break). A break is active time too, so the plan can’t be cancelled during it. While a focus block runs, blocked apps are locked exactly as in a single session. When a focus block ends, the native layer shows a **“Break time”** notification, the ongoing notification switches to break countdown, and **No time left mode turns off** so blocked apps open normally. When the break ends, the next focus block starts on its own, a **“Break over — focus resumed”** notification appears, and **No time left mode turns back on** — even if the phone stayed in the same blocked app for the whole break. Each focus block is queued and logged separately; breaks add no focus minutes.
-- When the timer reaches zero (single session, or the final focus block of a plan), the session completes on its own, a **“Focus complete”** notification appears, every finished focus block is logged, and **No time left mode turns off automatically** (the native active plan is cleared, so the accessibility service stops blocking).
+- **Interval plans:** with **Intervals** selected, a plan runs focus → break → focus → … and ends after its final focus block (no trailing break). A break is active time too, so the plan can’t be cancelled during it. While a focus block runs, blocked apps are locked exactly as in a single session. When a focus block ends, the native layer shows a **“Break time”** notification, the ongoing notification immediately switches to a fresh break countdown, and **No time left mode turns off** so blocked apps open normally. When the break ends, the next focus block starts on its own, a **“Study time”** notification appears, and **No time left mode turns back on** — even if the phone stayed in the same blocked app for the whole break. Each focus block is queued and logged separately; breaks add no focus minutes.
+- When the timer reaches zero (single session, or the final focus block of a plan), the session completes on its own, a **“Finished — well done!”** notification appears, every finished focus block is logged, and **No time left mode turns off automatically** (the native active plan is cleared, so the accessibility service stops blocking).
+- **Focus alarm:** **Settings → Reminders → Focus alarm** controls whether each zero plays the alarm sound and vibration. The choice is stored with the started plan (on Android and in the browser preview); turning the alarm off still posts the Break time, Study time and Finished notices on a silent channel.
 - **Be honest about the boundary:** like Unplug, this is a commitment device, not a security boundary. Someone can still disable the accessibility service in Android settings, clear app data, or uninstall Cadence. What it does guarantee is that inside Cadence there is no way to cancel a running session.
 
 ## Android permissions to grant on your phone
@@ -168,10 +176,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.5.0.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.5.0.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.5.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.5.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.5.0.apk`.
+1. Get `cadence-0.6.0.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.6.0.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.6.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.6.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.6.0.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).

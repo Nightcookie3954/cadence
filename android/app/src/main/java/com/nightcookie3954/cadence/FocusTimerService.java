@@ -15,16 +15,18 @@ import androidx.annotation.Nullable;
 import androidx.core.app.ServiceCompat;
 
 /**
- * Foreground service that keeps a strict focus plan alive while Cadence is
+ * Foreground service that keeps a strict Focus plan alive while Cadence is
  * in the background or swiped away. It owns the ongoing countdown notification
  * and advances the plan at every focus/break boundary (queueing finished focus
- * blocks, posting break/resume alerts and updating the notification). The
- * accessibility service reads the same plan store, so blocking turns off for
- * breaks and back on automatically when the next focus block starts.
+ * blocks, posting Break / Study time / Finished alerts and updating the
+ * notification). The accessibility service reads the same plan store, so
+ * blocking turns off for breaks and back on automatically when the next focus
+ * block starts.
  *
- * The transition alarm is owned by FocusSessionManager so it can also be
- * scheduled at plan start, restored after reboot and cancelled by "Erase
- * everything" even if this service is not running.
+ * The ongoing countdown text is refreshed every second by this service; the
+ * exact phase boundary is scheduled separately (plus a backup AlarmManager
+ * wake-up owned by FocusSessionManager) so the notification always switches to
+ * the new phase's positive countdown at zero.
  */
 public class FocusTimerService extends Service {
 
@@ -32,15 +34,32 @@ public class FocusTimerService extends Service {
 
     private static final String TAG = "CadenceFocusTimer";
     private static final int NOTIFICATION_ID = 0xCA01; // 51713
+    private static final long TICK_MS = 1000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private final Runnable checkRunnable = new Runnable() {
+    /** Fires at the exact next focus/break boundary (or the plan's end). */
+    private final Runnable boundaryRunnable = new Runnable() {
         @Override
         public void run() {
             if (!advance()) {
-                scheduleNext();
+                scheduleBoundary();
+                scheduleTick();
             }
+        }
+    };
+
+    /** Refreshes the remaining-time text in the ongoing notification every second. */
+    private final Runnable tickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            FocusSessionStore.Session active = FocusSessionStore.readActive(FocusTimerService.this);
+            if (active == null) {
+                stopTimer();
+                return;
+            }
+            updateOngoingNotification(active);
+            handler.postDelayed(this, TICK_MS);
         }
     };
 
@@ -75,13 +94,15 @@ public class FocusTimerService extends Service {
         }
 
         if (!advance()) {
-            scheduleNext();
+            scheduleBoundary();
+            scheduleTick();
         }
         return START_STICKY;
     }
 
-    private void scheduleNext() {
-        handler.removeCallbacks(checkRunnable);
+    /** Schedules the exact next boundary and keeps the backup alarm in sync. */
+    private void scheduleBoundary() {
+        handler.removeCallbacks(boundaryRunnable);
         FocusSessionStore.Session session = FocusSessionStore.readActive(this);
         if (session == null) {
             stopTimer();
@@ -90,9 +111,13 @@ public class FocusTimerService extends Service {
         long now = System.currentTimeMillis();
         long nextAt = session.nextTransitionAt(now);
         long delay = Math.max(0L, nextAt - now);
-        handler.postDelayed(checkRunnable, delay);
-        // Keep the backup alarm in sync with the next phase boundary.
+        handler.postDelayed(boundaryRunnable, delay);
         FocusSessionManager.scheduleCompletionAlarm(this, nextAt);
+    }
+
+    private void scheduleTick() {
+        handler.removeCallbacks(tickRunnable);
+        handler.postDelayed(tickRunnable, TICK_MS);
     }
 
     /**
@@ -124,7 +149,8 @@ public class FocusTimerService extends Service {
     }
 
     private void stopTimer() {
-        handler.removeCallbacks(checkRunnable);
+        handler.removeCallbacks(boundaryRunnable);
+        handler.removeCallbacks(tickRunnable);
         FocusSessionManager.cancelCompletionAlarm(this);
         stopForegroundCompat();
         stopSelf();
@@ -140,9 +166,10 @@ public class FocusTimerService extends Service {
 
     @Override
     public void onDestroy() {
-        handler.removeCallbacks(checkRunnable);
+        handler.removeCallbacks(boundaryRunnable);
+        handler.removeCallbacks(tickRunnable);
         // If the system destroys this service mid-plan (START_STICKY restart
-        // or OEM memory pressure), keep the transition alarm alive so the plan
+        // or OEM memory pressure), keep the boundary alarm alive so the plan
         // still advances on time. Erase cancels the alarm explicitly.
         if (FocusSessionStore.readActive(this) == null) {
             FocusSessionManager.cancelCompletionAlarm(this);

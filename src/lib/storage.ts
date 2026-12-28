@@ -31,7 +31,11 @@ export function emptyData(): AppData {
     sessions: [],
     completions: [],
     firedReminders: {},
-    settings: { notificationsEnabled: true, blockedPackages: defaultBlockedPackages() },
+    settings: {
+      notificationsEnabled: true,
+      focusAlarmEnabled: true,
+      blockedPackages: defaultBlockedPackages(),
+    },
     achievements: {},
     calendars: defaultCalendars(),
     events: [],
@@ -415,6 +419,7 @@ export function sanitizeData(raw: unknown): AppData {
     firedReminders,
     settings: {
       notificationsEnabled: settingsRaw.notificationsEnabled !== false,
+      focusAlarmEnabled: settingsRaw.focusAlarmEnabled !== false,
       blockedPackages: normalizeBlockedPackages(settingsRaw.blockedPackages),
     },
     achievements,

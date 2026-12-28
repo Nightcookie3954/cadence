@@ -70,12 +70,24 @@ public class FocusLifecycleTest {
         return ids;
     }
 
-    /** Writes a multi-round plan directly with a chosen start time. */
+    /** Writes a multi-round plan directly with a chosen start time (alarm on). */
     private FocusSessionStore.Session putIntervalActive(
         String id,
         int focusMinutes,
         int breakMinutes,
         int rounds,
+        long startedAt
+    ) {
+        return putIntervalActive(id, focusMinutes, breakMinutes, rounds, true, startedAt);
+    }
+
+    /** Writes a multi-round plan directly with a chosen start time and alarm setting. */
+    private FocusSessionStore.Session putIntervalActive(
+        String id,
+        int focusMinutes,
+        int breakMinutes,
+        int rounds,
+        boolean alarmEnabled,
         long startedAt
     ) {
         long focusMs = focusMinutes * 60_000L;
@@ -89,6 +101,7 @@ public class FocusLifecycleTest {
             focusMinutes,
             breakMinutes,
             rounds,
+            alarmEnabled,
             startedAt,
             endsAt
         );
@@ -315,7 +328,7 @@ public class FocusLifecycleTest {
         List<Notification> posted = notifications().getAllNotifications();
         assertFalse("Completion notification must be posted", posted.isEmpty());
         Notification latest = posted.get(posted.size() - 1);
-        assertEquals("Focus complete", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals("Finished — well done!", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
         String text = String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TEXT));
         assertTrue(text.contains("25 min of " + expired.subjectName + " logged"));
     }
@@ -501,7 +514,7 @@ public class FocusLifecycleTest {
         List<Notification> posted = notifications().getAllNotifications();
         assertFalse(posted.isEmpty());
         Notification latest = posted.get(posted.size() - 1);
-        assertEquals("Focus complete", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals("Finished — well done!", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
         String text = String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TEXT));
         assertTrue(text.contains("30 min (3 × 10 min) of Maths logged"));
     }
@@ -575,6 +588,7 @@ public class FocusLifecycleTest {
         List<Notification> posted = notifications().getAllNotifications();
         assertEquals(1, posted.size());
         assertEquals("Break time", String.valueOf(posted.get(0).extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals(FocusSessionManager.CHANNEL_ALARM, posted.get(0).getChannelId());
         assertTrue(
             String.valueOf(posted.get(0).extras.getCharSequence(Notification.EXTRA_TEXT)).contains("blocked apps are unlocked")
         );
@@ -588,11 +602,105 @@ public class FocusLifecycleTest {
         assertFalse(posted.isEmpty());
         Notification resumed = posted.get(posted.size() - 1);
         assertEquals(
-            "Break over — focus resumed",
+            "Study time",
             String.valueOf(resumed.extras.getCharSequence(Notification.EXTRA_TITLE))
         );
+        assertEquals(FocusSessionManager.CHANNEL_ALARM, resumed.getChannelId());
         assertTrue(
-            String.valueOf(resumed.extras.getCharSequence(Notification.EXTRA_TEXT)).contains("Blocked apps are locked again")
+            String.valueOf(resumed.extras.getCharSequence(Notification.EXTRA_TEXT)).contains("blocked apps are locked again")
         );
+    }
+
+    @Test
+    public void ongoingNotificationShowsFreshPositiveCountdownForFocusAndBreak() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, 2 rounds. Started 2 min ago → focus round 1.
+        FocusSessionStore.Session focusPlan = putIntervalActive("countdown_focus", 10, 5, 2, now - 2 * 60_000L);
+        Notification focus = FocusSessionManager.buildOngoingNotification(app, focusPlan);
+        String focusTitle = String.valueOf(focus.extras.getCharSequence(Notification.EXTRA_TITLE));
+        String focusText = String.valueOf(focus.extras.getCharSequence(Notification.EXTRA_TEXT));
+        assertTrue(focusTitle.contains("Focus 1/2"));
+        assertTrue(focusText.matches("\\d{2}:\\d{2} left · blocked apps stay locked"));
+        assertFalse(focus.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        assertFalse(focusText.contains("-"));
+
+        // Started 12 min ago → break after round 1, with a fresh break countdown.
+        FocusSessionStore.Session breakPlan = putIntervalActive("countdown_break", 10, 5, 2, now - 12 * 60_000L);
+        Notification onBreak = FocusSessionManager.buildOngoingNotification(app, breakPlan);
+        String breakTitle = String.valueOf(onBreak.extras.getCharSequence(Notification.EXTRA_TITLE));
+        String breakText = String.valueOf(onBreak.extras.getCharSequence(Notification.EXTRA_TEXT));
+        assertTrue(breakTitle.startsWith("Break · "));
+        assertTrue(breakText.matches("\\d{2}:\\d{2} left · apps unlocked · study resumes \\d{2}:\\d{2}"));
+        assertFalse(onBreak.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        assertFalse(breakText.contains("-"));
+    }
+
+    @Test
+    public void formatRemainingIsAlwaysPositiveAndScalable() {
+        assertEquals("05:00", FocusSessionManager.formatRemaining(5 * 60_000L));
+        assertEquals("00:01", FocusSessionManager.formatRemaining(1L));
+        assertEquals("1:00:00", FocusSessionManager.formatRemaining(60 * 60_000L));
+        assertEquals("00:00", FocusSessionManager.formatRemaining(-5_000L));
+    }
+
+    @Test
+    public void alarmDisabledUsesSilentChannelForBreakAndFinishedNotices() {
+        long now = System.currentTimeMillis();
+        // Focus 10, break 5, 2 rounds; started 10 min ago → just entered break 1.
+        putIntervalActive("quiet_break", 10, 5, 2, false, now - 10 * 60_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+
+        List<Notification> posted = notifications().getAllNotifications();
+        assertEquals(1, posted.size());
+        assertEquals("Break time", String.valueOf(posted.get(0).extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals(FocusSessionManager.CHANNEL_QUIET, posted.get(0).getChannelId());
+
+        // A finished plan with the alarm off also uses the silent channel.
+        putIntervalActive("quiet_done", 10, 5, 2, false, now - 31 * 60_000L);
+        assertTrue(FocusSessionManager.completeIfDue(app));
+        posted = notifications().getAllNotifications();
+        Notification finished = posted.get(posted.size() - 1);
+        assertEquals("Finished — well done!", String.valueOf(finished.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertEquals(FocusSessionManager.CHANNEL_QUIET, finished.getChannelId());
+
+        // While a plan with the alarm on uses the alarm channel.
+        putIntervalActive("alarm_break", 10, 5, 2, true, System.currentTimeMillis() - 10 * 60_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+        posted = notifications().getAllNotifications();
+        assertEquals(FocusSessionManager.CHANNEL_ALARM, posted.get(posted.size() - 1).getChannelId());
+    }
+
+    @Test
+    public void startFocusCapturesAlarmSettingWhenPlanStarts() {
+        FocusSessionStore.Session off = FocusSessionManager.startFocus(
+            app,
+            "alarm_off",
+            "sub_off",
+            "Maths",
+            "#2f6b5e",
+            25,
+            0,
+            1,
+            false
+        );
+        assertNotNull(off);
+        assertFalse(off.alarmEnabled);
+        FocusSessionStore.Session stored = FocusSessionStore.readActive(app);
+        assertNotNull(stored);
+        assertFalse(stored.alarmEnabled);
+        assertFalse(FocusSessionStore.Session.fromJson(stored.toJson().toString()).alarmEnabled);
+
+        FocusSessionStore.clearAllSessions(app);
+        FocusSessionStore.Session on = FocusSessionManager.startFocus(
+            app,
+            "alarm_on",
+            "sub_on",
+            "Maths",
+            "#2f6b5e",
+            25
+        );
+        assertNotNull(on);
+        assertTrue(on.alarmEnabled);
+        assertTrue(FocusSessionStore.Session.fromJson(on.toJson().toString()).alarmEnabled);
     }
 }

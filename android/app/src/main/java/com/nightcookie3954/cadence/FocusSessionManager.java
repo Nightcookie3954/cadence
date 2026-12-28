@@ -9,6 +9,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -31,7 +33,10 @@ final class FocusSessionManager {
 
     static final String CHANNEL_REMINDERS = "cadence_reminders";
     static final String CHANNEL_FOCUS = "cadence_focus";
-    static final String CHANNEL_DONE = "cadence_focus_done";
+    /** High-importance channel with the device alarm sound, used when the alarm is on. */
+    static final String CHANNEL_ALARM = "cadence_focus_alarm";
+    /** High-importance but silent channel, used when the alarm is off. */
+    static final String CHANNEL_QUIET = "cadence_focus_quiet";
 
     private static final int NOTIFICATION_ID_DONE = 0xCA03; // 51715
     private static final int ALARM_REQUEST_CODE = 0xCA02;
@@ -40,7 +45,7 @@ final class FocusSessionManager {
 
     private FocusSessionManager() {}
 
-    /** Creates the three notification channels (idempotent). */
+    /** Creates the notification channels (idempotent). */
     static void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = context.getSystemService(NotificationManager.class);
@@ -48,6 +53,10 @@ final class FocusSessionManager {
         AudioAttributes alarmAttrs = new AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .build();
+        AudioAttributes focusAlarmAttrs = new AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
             .build();
 
         NotificationChannel reminders = new NotificationChannel(
@@ -71,15 +80,28 @@ final class FocusSessionManager {
         focus.setShowBadge(false);
         nm.createNotificationChannel(focus);
 
-        NotificationChannel done = new NotificationChannel(
-            CHANNEL_DONE,
-            "Focus complete",
+        Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (alarmUri == null) alarmUri = Settings.System.DEFAULT_ALARM_ALERT_URI;
+        if (alarmUri == null) alarmUri = Settings.System.DEFAULT_NOTIFICATION_URI;
+        NotificationChannel alarm = new NotificationChannel(
+            CHANNEL_ALARM,
+            "Focus alarm",
             NotificationManager.IMPORTANCE_HIGH
         );
-        done.setDescription("Notifies you when a focus block or plan has finished, and when a break starts or ends");
-        done.enableVibration(true);
-        done.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, alarmAttrs);
-        nm.createNotificationChannel(done);
+        alarm.setDescription("Plays an alarm sound when a focus block, break or plan reaches zero");
+        alarm.enableVibration(true);
+        alarm.setSound(alarmUri, focusAlarmAttrs);
+        nm.createNotificationChannel(alarm);
+
+        NotificationChannel quiet = new NotificationChannel(
+            CHANNEL_QUIET,
+            "Focus notices",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        quiet.setDescription("Break, Study time and Finished notices with no alarm sound");
+        quiet.setSound(null, null);
+        quiet.enableVibration(false);
+        nm.createNotificationChannel(quiet);
     }
 
     /**
@@ -94,14 +116,10 @@ final class FocusSessionManager {
         String color,
         int durationMinutes
     ) {
-        return startFocus(context, id, subjectId, subjectName, color, durationMinutes, 0, 1);
+        return startFocus(context, id, subjectId, subjectName, color, durationMinutes, 0, 1, true);
     }
 
-    /**
-     * Starts a strict plan. A multi-round plan runs: focus, break, focus, …,
-     * ending after its final focus block (no trailing break). Returns null when
-     * another plan is already running.
-     */
+    /** Starts a multi-round plan with the alarm setting enabled (legacy test/helper overload). */
     static FocusSessionStore.Session startFocus(
         Context context,
         String id,
@@ -111,6 +129,26 @@ final class FocusSessionManager {
         int durationMinutes,
         int breakMinutes,
         int rounds
+    ) {
+        return startFocus(context, id, subjectId, subjectName, color, durationMinutes, breakMinutes, rounds, true);
+    }
+
+    /**
+     * Starts a strict plan. A multi-round plan runs: focus, break, focus, …,
+     * ending after its final focus block (no trailing break). `alarmEnabled`
+     * is captured now and decides whether each zero plays the alarm or stays
+     * silent. Returns null when another plan is already running.
+     */
+    static FocusSessionStore.Session startFocus(
+        Context context,
+        String id,
+        String subjectId,
+        String subjectName,
+        String color,
+        int durationMinutes,
+        int breakMinutes,
+        int rounds,
+        boolean alarmEnabled
     ) {
         synchronized (LOCK) {
             completeIfDue(context);
@@ -132,6 +170,7 @@ final class FocusSessionManager {
                 durationMinutes,
                 safeBreak,
                 safeRounds,
+                alarmEnabled,
                 now,
                 endsAt
             );
@@ -234,10 +273,7 @@ final class FocusSessionManager {
             long now = System.currentTimeMillis();
             if (now < active.startedAt) return false;
 
-            List<FocusSessionStore.Session> dueBlocks = active.completedFocusBlocks(now);
-            for (FocusSessionStore.Session block : dueBlocks) {
-                FocusSessionStore.appendPending(context, block);
-            }
+            FocusSessionStore.appendPendingBlocks(context, active.completedFocusBlocks(now));
 
             if (active.isRunning(now)) return false;
 
@@ -382,39 +418,41 @@ final class FocusSessionManager {
 
     // --- notifications -----------------------------------------------------------
 
+    /**
+     * Ongoing countdown notification. The remaining time is written into the
+     * text and refreshed every second by FocusTimerService, so every phase
+     * (focus or break) shows a fresh positive countdown instead of a system
+     * chronometer that can go negative after a phase boundary.
+     */
     static Notification buildOngoingNotification(Context context, FocusSessionStore.Session session) {
         long now = System.currentTimeMillis();
         boolean onBreak = session.isBreakAt(now);
         int round = session.currentRound(now);
         long phaseEndsAt = session.phaseEndsAt(now);
+        String remaining = formatRemaining(phaseEndsAt - now);
 
         String title;
         String text;
         if (onBreak) {
             title = "Break · " + session.subjectName;
             text =
-                "Round " +
-                round +
-                " of " +
-                session.rounds +
-                " done · apps unlocked · focus resumes " +
+                remaining +
+                " left · apps unlocked · study resumes " +
                 formatClockTime(phaseEndsAt);
         } else if (session.rounds > 1) {
             title = "Focus " + round + "/" + session.rounds + " · " + session.subjectName;
-            text = "Round " + round + " of " + session.rounds + " · blocked apps stay locked";
+            text = remaining + " left · blocked apps stay locked";
         } else {
             title = "Focus session · " + session.subjectName;
-            text = "Strict mode · blocked apps stay locked until the timer ends";
+            text = remaining + " left · blocked apps stay locked";
         }
 
         return new NotificationCompat.Builder(context, CHANNEL_FOCUS)
             .setSmallIcon(R.drawable.ic_stat_cadence)
             .setContentTitle(title)
             .setContentText(text)
-            .setWhen(phaseEndsAt)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-            .setShowWhen(true)
+            .setShowWhen(false)
+            .setUsesChronometer(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -423,6 +461,18 @@ final class FocusSessionManager {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppIntent(context, 1002))
             .build();
+    }
+
+    /** Formats a positive countdown: mm:ss, or h:mm:ss from one hour up. */
+    static String formatRemaining(long ms) {
+        long totalSeconds = Math.max(0L, (ms + 999L) / 1000L);
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        if (hours > 0L) {
+            return String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 
     static void postCompletionNotification(Context context, FocusSessionStore.Session session) {
@@ -440,7 +490,7 @@ final class FocusSessionManager {
         } else {
             text = session.durationMinutes + " min of " + session.subjectName + " logged. Nicely done.";
         }
-        postHeadsUp(context, "Focus complete", text);
+        postHeadsUp(context, session, "Finished — well done!", text);
     }
 
     private static void postBreakNotification(
@@ -456,10 +506,10 @@ final class FocusSessionManager {
             session.rounds +
             " done. Break for " +
             session.breakMinutes +
-            " min — blocked apps are unlocked. Focus resumes at " +
+            " min — blocked apps are unlocked. Study resumes at " +
             formatClockTime(session.phaseEndsAt(now)) +
             ".";
-        postHeadsUp(context, "Break time", text);
+        postHeadsUp(context, session, "Break time", text);
     }
 
     private static void postFocusResumedNotification(
@@ -470,33 +520,41 @@ final class FocusSessionManager {
         long now = System.currentTimeMillis();
         boolean finalRound = round >= session.rounds;
         String text =
-            "Round " +
+            "Break over. Round " +
             round +
             " of " +
             session.rounds +
-            " started. Blocked apps are locked again" +
+            " — blocked apps are locked again" +
             (finalRound
                 ? " until the plan ends at "
                 : " until this focus block ends at ") +
             formatClockTime(session.phaseEndsAt(now)) +
             ".";
-        postHeadsUp(context, "Break over — focus resumed", text);
+        postHeadsUp(context, session, "Study time", text);
     }
 
-    private static void postHeadsUp(Context context, String title, String text) {
+    /** Posts Break / Study time / Finished using the alarm or silent channel from the plan. */
+    private static void postHeadsUp(
+        Context context,
+        FocusSessionStore.Session session,
+        String title,
+        String text
+    ) {
         try {
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if (nm == null) return;
             ensureChannels(context);
 
-            Notification notification = new NotificationCompat.Builder(context, CHANNEL_DONE)
+            String channelId = session.alarmEnabled ? CHANNEL_ALARM : CHANNEL_QUIET;
+            Notification notification = new NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_cadence)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(openAppIntent(context, 1003))
                 .build();
             nm.notify(NOTIFICATION_ID_DONE, notification);

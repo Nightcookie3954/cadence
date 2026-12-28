@@ -25,6 +25,7 @@ const SESSION: FocusSession = {
   durationMinutes: 25,
   breakMinutes: 0,
   rounds: 1,
+  alarmEnabled: true,
   startedAt: START,
   endsAt: START + 25 * MIN,
 };
@@ -37,6 +38,7 @@ const PLAN: FocusSession = {
   durationMinutes: 45,
   breakMinutes: 5,
   rounds: 3,
+  alarmEnabled: true,
   startedAt: START,
   endsAt: START + 145 * MIN,
 };
@@ -62,8 +64,8 @@ describe('isFocusSession', () => {
     expect(isFocusSession(PLAN)).toBe(true);
   });
 
-  it('accepts legacy sessions without interval fields', () => {
-    const { breakMinutes: _b, rounds: _r, ...legacy } = SESSION;
+  it('accepts legacy sessions without interval or alarm fields', () => {
+    const { breakMinutes: _b, rounds: _r, alarmEnabled: _a, ...legacy } = SESSION;
     expect(isFocusSession(legacy)).toBe(true);
   });
 
@@ -76,6 +78,7 @@ describe('isFocusSession', () => {
     expect(isFocusSession({ ...PLAN, rounds: 100 })).toBe(false);
     expect(isFocusSession({ ...PLAN, rounds: 1.5 })).toBe(false);
     expect(isFocusSession({ ...PLAN, breakMinutes: -1 })).toBe(false);
+    expect(isFocusSession({ ...PLAN, alarmEnabled: 'yes' })).toBe(false);
     expect(isFocusSession({ subjectId: 'x', durationMin: 25, startedAt: 1, pausedAt: 2, pausedTotalMs: 0 })).toBe(false);
   });
 });
@@ -98,11 +101,13 @@ describe('interval plan timing', () => {
       focusMinutes: 45,
       breakMinutes: 5,
       rounds: 3,
+      alarmEnabled: false,
       startedAt: START,
     });
     expect(plan.endsAt).toBe(START + 145 * MIN);
     expect(plan.rounds).toBe(3);
     expect(plan.breakMinutes).toBe(5);
+    expect(plan.alarmEnabled).toBe(false);
   });
 
   it('walks focus and break phases for every round', () => {
@@ -221,7 +226,11 @@ describe('web focus session persistence', () => {
         endsAt: START + 25 * MIN,
       }),
     );
-    expect(loadWebFocusSession()).toMatchObject({ breakMinutes: 0, rounds: 1 });
+    expect(loadWebFocusSession()).toMatchObject({
+      breakMinutes: 0,
+      rounds: 1,
+      alarmEnabled: true,
+    });
   });
 
   it('drops the pre-strict timer key on load', () => {

@@ -54,6 +54,8 @@ export interface StartFocusOptions {
   breakMinutes: number;
   /** Number of focus blocks in the plan. 1 = a single session. */
   rounds: number;
+  /** Play the alarm sound at each zero (focus block end, break end, final end). */
+  alarmEnabled: boolean;
 }
 
 export interface CadenceNativePlugin {

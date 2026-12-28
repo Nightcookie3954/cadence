@@ -42,9 +42,12 @@ describe('blocklist helpers', () => {
     expect(defaultBlockedPackages()).toEqual(UNPLUG_BLOCKED_PACKAGES);
   });
 
-  it('defaults blocklist when sanitizing old data without the field', () => {
+  it('defaults blocklist and focus alarm when sanitizing old data without the fields', () => {
     const clean = sanitizeData({ settings: { notificationsEnabled: true } });
     expect(clean.settings.blockedPackages).toEqual(UNPLUG_BLOCKED_PACKAGES);
+    expect(clean.settings.focusAlarmEnabled).toBe(true);
+    expect(emptyData().settings.focusAlarmEnabled).toBe(true);
+    expect(sanitizeData({ settings: { focusAlarmEnabled: false } }).settings.focusAlarmEnabled).toBe(false);
   });
 
   it('keeps a custom blocklist through sanitize and backup import', () => {

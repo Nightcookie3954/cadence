@@ -60,6 +60,7 @@ public class CadenceNativePlugin extends Plugin {
         Integer duration = call.getInt("durationMinutes");
         Integer breakMinutes = call.getInt("breakMinutes", 0);
         Integer rounds = call.getInt("rounds", 1);
+        Boolean alarmEnabled = call.getBoolean("alarmEnabled", true);
 
         if (
             id == null ||
@@ -76,7 +77,8 @@ public class CadenceNativePlugin extends Plugin {
             breakMinutes > 24 * 60 ||
             rounds == null ||
             rounds < 1 ||
-            rounds > FocusSessionStore.MAX_ROUNDS
+            rounds > FocusSessionStore.MAX_ROUNDS ||
+            alarmEnabled == null
         ) {
             call.reject("Invalid focus session");
             return;
@@ -91,7 +93,8 @@ public class CadenceNativePlugin extends Plugin {
             color == null ? "#2f6b5e" : color,
             duration,
             breakMinutes,
-            rounds
+            rounds,
+            alarmEnabled
         );
         if (session == null) {
             call.reject("A focus session is already running");
