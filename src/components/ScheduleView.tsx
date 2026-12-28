@@ -138,8 +138,11 @@ export function ScheduleView({ onAddItem, onEditItem }: Props) {
     [occurrences, query],
   );
 
-  const preferredCalendarId = () =>
-    calendars.find((calendar) => calendar.visible)?.id ?? calendars[0].id;
+  const preferredCalendarId = () => {
+    const local = calendars.filter((calendar) => calendar.source !== 'device');
+    const pool = local.length > 0 ? local : calendars;
+    return (pool.find((calendar) => calendar.visible) ?? pool[0]).id;
+  };
 
   const openNewEventAt = (dateStr: string, hour = 9) => {
     const times = defaultEventTimes(dateStr, hour);

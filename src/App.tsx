@@ -13,6 +13,7 @@ import { Icon } from './components/Icons';
 import { CadenceNative, isNativePlatform } from './lib/cadenceNative';
 import { useReminderEngine } from './hooks/useReminderEngine';
 import { useNativeFocusCompletion } from './hooks/useNativeFocusCompletion';
+import { useDeviceCalendarSync } from './hooks/useDeviceCalendarSync';
 import { useInputViewportAssist } from './hooks/useInputViewport';
 import { useSwipeTabs } from './hooks/useSwipeTabs';
 
@@ -45,6 +46,7 @@ function CadenceApp() {
   // Logs Focus sessions that finished natively while Cadence was backgrounded
   // or showing another tab (no-op in the browser build).
   useNativeFocusCompletion();
+  useDeviceCalendarSync();
 
   useEffect(() => {
     window.scrollTo({ top: 0 });

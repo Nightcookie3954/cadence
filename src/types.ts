@@ -85,6 +85,8 @@ export interface Streaks {
   lastFocusDate: string | null;
 }
 
+export type CalendarSource = 'local' | 'device';
+
 export interface Calendar {
   id: string;
   name: string;
@@ -92,12 +94,62 @@ export interface Calendar {
   color: string;
   visible: boolean;
   description?: string;
+  /** `device` calendars are mirrored from Android's CalendarProvider. */
+  source?: CalendarSource;
+  /** CalendarProvider _ID for device calendars. */
+  deviceId?: string;
+  /** Device account name, used to disambiguate duplicate calendar names. */
+  accountName?: string;
+}
+
+export interface CalendarOverride {
+  name?: string;
+  color?: string;
+  /** Removed locally; survives sync until restored. */
+  deleted?: boolean;
+  baseName?: string;
+  baseColor?: string;
+  googleChanged?: { name?: boolean; color?: boolean };
 }
 
 export interface EventReminder {
   id: string;
   /** Minutes before the event starts. 0 = at the start moment. */
   minutesBefore: number;
+}
+
+export interface EventOverrideBase {
+  title?: string;
+  description?: string;
+  location?: string;
+  color?: string | null;
+  start?: string;
+  end?: string;
+  allDay?: boolean;
+}
+
+export type EventOverrideField =
+  | 'title'
+  | 'description'
+  | 'location'
+  | 'color'
+  | 'start'
+  | 'end'
+  | 'allDay';
+
+export interface EventOverride {
+  title?: string;
+  description?: string;
+  location?: string;
+  color?: string | null;
+  start?: string;
+  end?: string;
+  allDay?: boolean;
+  /** Base occurrence this override was edited from. */
+  baseEventId?: string;
+  /** Base values at the last edit/sync, used to detect Google-side changes. */
+  base?: EventOverrideBase;
+  googleChanged?: Partial<Record<EventOverrideField, boolean>>;
 }
 
 export interface CalendarEvent {
@@ -113,6 +165,10 @@ export interface CalendarEvent {
   location?: string;
   /** Optional per-event colour override. Null/undefined uses the calendar colour. */
   color?: string | null;
+  /** `device` events are mirrored from Android's CalendarProvider. */
+  source?: CalendarSource;
+  /** CalendarProvider Events._ID; shared by every occurrence of a recurring series. */
+  sourceEventId?: string;
   recurrence: Recurrence | null;
   reminders: EventReminder[];
   createdAt: string;
@@ -131,6 +187,13 @@ export interface AppData {
   achievements: Record<string, Achievement>;
   calendars?: Calendar[];
   events?: CalendarEvent[];
+  /** Raw imported device data; sync updates these, never the local override layer. */
+  deviceCalendarBase?: Record<string, Calendar>;
+  deviceEventBase?: Record<string, CalendarEvent>;
+  calendarOverrides?: Record<string, CalendarOverride>;
+  eventOverrides?: Record<string, EventOverride>;
+  /** Series keys hidden locally; survive sync. */
+  eventTombstones?: string[];
 }
 
 export type TabId = 'today' | 'focus' | 'schedule' | 'stats';

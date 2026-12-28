@@ -22,6 +22,27 @@ export interface InstalledApp {
   label: string;
 }
 
+export interface DeviceCalendar {
+  id: string;
+  name: string;
+  /** Android ARGB int, or null when the provider has no colour. */
+  color: number | null;
+  accountName: string;
+}
+
+export interface DeviceEvent {
+  eventId: string;
+  calendarId: string;
+  title: string;
+  description: string;
+  location: string;
+  startMs: number;
+  endMs: number;
+  allDay: boolean;
+  /** EVENT_COLOR, or the resolved EVENT_COLOR_KEY colour, as an Android ARGB int. */
+  color: number | null;
+}
+
 export interface StartFocusOptions {
   id: string;
   subjectId: string;
@@ -45,6 +66,14 @@ export interface CadenceNativePlugin {
   setBlockedPackages(options: { packages: string[] }): Promise<void>;
   /** Launchable apps on the device (Android only). */
   getInstalledApps(): Promise<{ apps: InstalledApp[] }>;
+  /** Whether Cadence may read the phone's synced calendars. */
+  getCalendarPermission(): Promise<{ granted: boolean }>;
+  /** Ask Android for READ_CALENDAR permission. */
+  requestCalendarPermission(): Promise<{ granted: boolean }>;
+  /** Calendars synced onto the phone (including Google Calendar). */
+  listDeviceCalendars(): Promise<{ calendars: DeviceCalendar[] }>;
+  /** Expanded event instances in the inclusive epoch-ms range. */
+  listDeviceEvents(options: { startMs: number; endMs: number }): Promise<{ events: DeviceEvent[] }>;
   openAccessibilitySettings(): Promise<void>;
   openOverlaySettings(): Promise<void>;
   openAppSettings(): Promise<void>;

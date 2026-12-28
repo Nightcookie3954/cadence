@@ -25,6 +25,7 @@ import {
   splitOffset,
   type ReminderUnit,
 } from '../lib/reminders';
+import { eventSeriesKey, isRecurringDeviceSeries } from '../lib/deviceCalendarSync';
 import { Icon } from './Icons';
 
 export interface EventDefaults {
@@ -94,9 +95,13 @@ function initialDates(event: CalendarEvent | null, defaults: EventDefaults | und
 }
 
 export function EventModal({ event, calendars, defaults, onClose }: Props) {
-  const { dispatch } = useApp();
+  const { data, dispatch } = useApp();
   const editing = event !== null;
   const resolvedCalendars = resolveCalendars(calendars);
+  const editableCalendars = (() => {
+    const local = resolvedCalendars.filter((calendar) => calendar.source !== 'device');
+    return local.length > 0 ? local : resolvedCalendars;
+  })();
   const initialDatesState = useMemo(() => initialDates(event, defaults), [event, defaults]);
   const initialReminders = useMemo(() => initialReminderRows(event), [event]);
 
@@ -109,8 +114,8 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
   const [endDate, setEndDate] = useState(initialDatesState.endDate);
   const [endTime, setEndTime] = useState(initialDatesState.endTime);
   const [calendarId, setCalendarId] = useState(() => {
-    const wanted = event?.calendarId ?? defaults?.calendarId ?? resolvedCalendars[0].id;
-    return resolvedCalendars.some((c) => c.id === wanted) ? wanted : resolvedCalendars[0].id;
+    const wanted = event?.calendarId ?? defaults?.calendarId ?? editableCalendars[0].id;
+    return editableCalendars.some((c) => c.id === wanted) ? wanted : editableCalendars[0].id;
   });
   const [color, setColor] = useState<string | null>(event?.color ?? null);
 
@@ -146,9 +151,30 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
     return () => window.clearTimeout(t);
   }, []);
 
+  const eventCalendar = resolvedCalendars.find((c) => c.id === (event?.calendarId ?? calendarId));
+  const isDeviceEvent =
+    event !== null && (event.source === 'device' || eventCalendar?.source === 'device');
   const selectedCalendar =
-    resolvedCalendars.find((c) => c.id === calendarId) ?? resolvedCalendars[0];
+    eventCalendar ?? resolvedCalendars.find((c) => c.id === calendarId) ?? editableCalendars[0] ?? resolvedCalendars[0];
   const effectiveColor = color ?? selectedCalendar?.color ?? CALENDAR_PALETTE[0].value;
+  const baseEvent = event && isDeviceEvent ? data.deviceEventBase?.[event.id] : undefined;
+  const seriesKey = event && isDeviceEvent ? eventSeriesKey(event) : '';
+  const eventOverride = event && isDeviceEvent ? data.eventOverrides?.[seriesKey] : undefined;
+  const hasOverride = Boolean(eventOverride);
+  const recurringSeries = event ? isRecurringDeviceSeries(data, event) : false;
+  const googleChangedFields = eventOverride?.googleChanged ?? {};
+  const googleChangedLabels = Object.entries(googleChangedFields)
+    .filter(([, value]) => value)
+    .map(([field]) =>
+      field === 'color'
+        ? 'colour'
+        : field === 'allDay'
+          ? 'all-day'
+          : field === 'start' || field === 'end'
+            ? 'time'
+            : field,
+    );
+  const googleChangedLabel = Array.from(new Set(googleChangedLabels)).join(', ');
 
   const startIso = allDay
     ? isDateStr(startDate)
@@ -270,7 +296,28 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
       : null;
     const nowIso = new Date().toISOString();
 
-    if (event) {
+    if (event && isDeviceEvent) {
+      const edited: CalendarEvent = {
+        ...event,
+        title: trimmedTitle,
+        description: description.trim(),
+        start: startIso,
+        end: endIso,
+        allDay,
+        calendarId: event.calendarId,
+        color,
+        recurrence: event.recurrence,
+        reminders: event.reminders,
+        updatedAt: nowIso,
+      };
+      if (location.trim()) edited.location = location.trim();
+      else delete edited.location;
+      dispatch({
+        type: 'saveEventOverride',
+        baseEventId: baseEvent?.id ?? event.id,
+        edited,
+      });
+    } else if (event) {
       const updated: CalendarEvent = {
         ...event,
         title: trimmedTitle,
@@ -319,6 +366,12 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
     onClose();
   };
 
+  const onResetGoogle = () => {
+    if (!seriesKey) return;
+    dispatch({ type: 'resetEventOverride', key: seriesKey });
+    onClose();
+  };
+
   const heading = editing ? 'Edit event' : 'New event';
 
   return createPortal(
@@ -338,9 +391,40 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
         </div>
 
         <form onSubmit={onSubmit} noValidate>
+          {isDeviceEvent ? (
+            <div className="event-synced-note">
+              <p className="field-hint">
+                Synced from {selectedCalendar?.name ?? 'a device calendar'}. Edits and deletes stay
+                in Cadence and survive Google sync.
+              </p>
+              {recurringSeries ? (
+                <p className="field-hint">
+                  This event is part of a recurring series. Edits and deletes apply to the whole
+                  series for now.
+                </p>
+              ) : null}
+              {googleChangedLabel ? (
+                <p className="google-changed-marker" role="status">
+                  Changed in Google: {googleChangedLabel}. Your version is kept.
+                </p>
+              ) : null}
+              {hasOverride ? (
+                <button
+                  type="button"
+                  className="btn btn-soft btn-small"
+                  onClick={onResetGoogle}
+                >
+                  Reset to Google version
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="field">
             <label className="field-label" htmlFor="event-title">
               Title
+              {googleChangedFields.title ? (
+                <span className="google-changed-marker inline">changed in Google</span>
+              ) : null}
             </label>
             <input
               id="event-title"
@@ -435,21 +519,30 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
           </div>
 
           <div className="field">
-            <label className="field-label" htmlFor="event-calendar">
-              Calendar
-            </label>
-            <select
-              id="event-calendar"
-              className="input select"
-              value={calendarId}
-              onChange={(e) => setCalendarId(e.target.value)}
-            >
-              {resolvedCalendars.map((cal) => (
-                <option key={cal.id} value={cal.id}>
-                  {cal.name}
-                </option>
-              ))}
-            </select>
+            {isDeviceEvent ? (
+              <>
+                <span className="field-label">Calendar</span>
+                <p className="readonly-value">{selectedCalendar?.name ?? 'Device calendar'}</p>
+              </>
+            ) : (
+              <>
+                <label className="field-label" htmlFor="event-calendar">
+                  Calendar
+                </label>
+                <select
+                  id="event-calendar"
+                  className="input select"
+                  value={calendarId}
+                  onChange={(e) => setCalendarId(e.target.value)}
+                >
+                  {editableCalendars.map((cal) => (
+                    <option key={cal.id} value={cal.id}>
+                      {cal.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
 
           <div className="field">
@@ -507,6 +600,7 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
             />
           </div>
 
+{!isDeviceEvent ? (
           <div className="field">
             <span className="field-label">Repeats</span>
             <div className="segmented segmented-wide" role="group" aria-label="Repeat event">
@@ -572,6 +666,9 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
             ) : null}
           </div>
 
+) : null}
+
+          {!isDeviceEvent ? (
           <div className="field">
             <div className="reminders-head">
               <span className="field-label">Reminders</span>
@@ -647,7 +744,9 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
             </p>
           </div>
 
-          <div className="field">
+) : null}
+
+                    <div className="field">
             <label className="field-label" htmlFor="event-description">
               Description <span className="field-optional">optional</span>
             </label>
@@ -670,7 +769,13 @@ export function EventModal({ event, calendars, defaults, onClose }: Props) {
                 onBlur={() => setConfirmDelete(false)}
               >
                 <Icon name="trash" size={17} />
-                {confirmDelete ? 'Tap again to delete' : 'Delete'}
+                {isDeviceEvent
+                  ? confirmDelete
+                    ? 'Tap again to hide'
+                    : 'Hide from Cadence'
+                  : confirmDelete
+                    ? 'Tap again to delete'
+                    : 'Delete'}
               </button>
             ) : null}
             <span className="spacer" />

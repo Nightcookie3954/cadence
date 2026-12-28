@@ -1,20 +1,29 @@
 package com.nightcookie3954.cadence;
 
+import android.Manifest;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.CalendarContract;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -23,7 +32,12 @@ import org.json.JSONObject;
  * Bridge between the Cadence web layer and the native strict-focus /
  * "No time left" implementation.
  */
-@CapacitorPlugin(name = "CadenceNative")
+@CapacitorPlugin(
+    name = "CadenceNative",
+    permissions = {
+        @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR })
+    }
+)
 public class CadenceNativePlugin extends Plugin {
 
     @Override
@@ -223,6 +237,209 @@ public class CadenceNativePlugin extends Plugin {
                 call.reject("Could not open battery optimization settings", e2);
             }
         }
+    }
+
+    @PluginMethod
+    public void getCalendarPermission(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("granted", getPermissionState("calendar") == PermissionState.GRANTED);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void requestCalendarPermission(PluginCall call) {
+        if (getPermissionState("calendar") == PermissionState.GRANTED) {
+            getCalendarPermission(call);
+            return;
+        }
+        requestPermissionForAlias("calendar", call, "calendarPermissionCallback");
+    }
+
+    @PermissionCallback
+    public void calendarPermissionCallback(PluginCall call) {
+        getCalendarPermission(call);
+    }
+
+    /** Calendars currently synced onto this phone, including Google Calendar. */
+    @PluginMethod
+    public void listDeviceCalendars(PluginCall call) {
+        if (!requireCalendarPermission(call)) return;
+        Context context = getContext();
+        ContentResolver resolver = context.getContentResolver();
+        String[] projection = {
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.CALENDAR_COLOR,
+            CalendarContract.Calendars.ACCOUNT_NAME
+        };
+        JSONArray calendars = new JSONArray();
+        try (
+            Cursor cursor = resolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                null,
+                null,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " COLLATE NOCASE ASC"
+            )
+        ) {
+            if (cursor != null) {
+                int idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID);
+                int nameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME);
+                int colorColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR);
+                int accountColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME);
+                while (cursor.moveToNext()) {
+                    String name = cursor.isNull(nameColumn) ? "" : cursor.getString(nameColumn);
+                    if (name == null || name.trim().isEmpty()) continue;
+                    JSObject item = new JSObject();
+                    item.put("id", String.valueOf(cursor.getLong(idColumn)));
+                    item.put("name", name.trim());
+                    item.put(
+                        "accountName",
+                        cursor.isNull(accountColumn) ? "" : String.valueOf(cursor.getString(accountColumn))
+                    );
+                    if (cursor.isNull(colorColumn)) {
+                        item.put("color", JSONObject.NULL);
+                    } else {
+                        int color = cursor.getInt(colorColumn);
+                        item.put("color", color == 0 ? JSONObject.NULL : color);
+                    }
+                    calendars.put(item);
+                }
+            }
+        } catch (Exception e) {
+            call.reject("Could not read device calendars", e);
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("calendars", calendars);
+        call.resolve(out);
+    }
+
+    /** Expanded event instances in the given range, with EVENT_COLOR / COLOR_KEY resolved. */
+    @PluginMethod
+    public void listDeviceEvents(PluginCall call) {
+        if (!requireCalendarPermission(call)) return;
+        Long startMs = call.getLong("startMs");
+        Long endMs = call.getLong("endMs");
+        if (startMs == null || endMs == null || endMs < startMs) {
+            call.reject("Invalid calendar range");
+            return;
+        }
+        Context context = getContext();
+        ContentResolver resolver = context.getContentResolver();
+        Map<String, Integer> eventColors = queryEventColors(resolver);
+        String[] projection = {
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.DESCRIPTION,
+            CalendarContract.Instances.EVENT_LOCATION,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.EVENT_COLOR,
+            CalendarContract.Instances.EVENT_COLOR_KEY
+        };
+        Uri uri = CalendarContract.Instances.CONTENT_URI
+            .buildUpon()
+            .appendPath(String.valueOf(startMs))
+            .appendPath(String.valueOf(endMs))
+            .build();
+        JSONArray events = new JSONArray();
+        try (
+            Cursor cursor = resolver.query(
+                uri,
+                projection,
+                null,
+                null,
+                CalendarContract.Instances.BEGIN + " ASC"
+            )
+        ) {
+            if (cursor != null) {
+                int eventIdColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_ID);
+                int calendarIdColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_ID);
+                int titleColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE);
+                int descriptionColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.DESCRIPTION);
+                int locationColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_LOCATION);
+                int beginColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN);
+                int endColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.END);
+                int allDayColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY);
+                int colorColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_COLOR);
+                int colorKeyColumn = cursor.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_COLOR_KEY);
+                while (cursor.moveToNext()) {
+                    JSObject item = new JSObject();
+                    item.put("eventId", String.valueOf(cursor.getLong(eventIdColumn)));
+                    item.put("calendarId", String.valueOf(cursor.getLong(calendarIdColumn)));
+                    item.put("title", cursor.isNull(titleColumn) ? "" : cursor.getString(titleColumn));
+                    item.put("description", cursor.isNull(descriptionColumn) ? "" : cursor.getString(descriptionColumn));
+                    item.put("location", cursor.isNull(locationColumn) ? "" : cursor.getString(locationColumn));
+                    item.put("startMs", cursor.getLong(beginColumn));
+                    item.put("endMs", cursor.getLong(endColumn));
+                    item.put("allDay", cursor.getInt(allDayColumn) != 0);
+
+                    boolean hasColor = false;
+                    int color = 0;
+                    if (!cursor.isNull(colorColumn)) {
+                        color = cursor.getInt(colorColumn);
+                        hasColor = color != 0;
+                    }
+                    if (!hasColor && !cursor.isNull(colorKeyColumn)) {
+                        String colorKey = cursor.getString(colorKeyColumn);
+                        if (colorKey != null) {
+                            Integer resolved = eventColors.get(colorKey);
+                            if (resolved != null && resolved != 0) {
+                                color = resolved;
+                                hasColor = true;
+                            }
+                        }
+                    }
+                    item.put("color", hasColor ? color : JSONObject.NULL);
+                    events.put(item);
+                }
+            }
+        } catch (Exception e) {
+            call.reject("Could not read device calendar events", e);
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("events", events);
+        call.resolve(out);
+    }
+
+    private Map<String, Integer> queryEventColors(ContentResolver resolver) {
+        Map<String, Integer> colors = new HashMap<>();
+        String[] projection = {
+            CalendarContract.Colors.COLOR_KEY,
+            CalendarContract.Colors.COLOR
+        };
+        String selection = CalendarContract.Colors.COLOR_TYPE + "=?";
+        String[] args = { String.valueOf(CalendarContract.Colors.TYPE_EVENT) };
+        try (
+            Cursor cursor = resolver.query(
+                CalendarContract.Colors.CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null
+            )
+        ) {
+            if (cursor == null) return colors;
+            int keyColumn = cursor.getColumnIndexOrThrow(CalendarContract.Colors.COLOR_KEY);
+            int colorColumn = cursor.getColumnIndexOrThrow(CalendarContract.Colors.COLOR);
+            while (cursor.moveToNext()) {
+                if (cursor.isNull(keyColumn) || cursor.isNull(colorColumn)) continue;
+                colors.put(cursor.getString(keyColumn), cursor.getInt(colorColumn));
+            }
+        } catch (Exception ignored) {
+            // Missing Colors table just means event colour keys cannot be resolved.
+        }
+        return colors;
+    }
+
+    private boolean requireCalendarPermission(PluginCall call) {
+        if (getPermissionState("calendar") == PermissionState.GRANTED) return true;
+        call.reject("Calendar permission not granted", "PERMISSION_DENIED");
+        return false;
     }
 
     /** Ends an expired session first, then reports the native state. */

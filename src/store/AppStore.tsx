@@ -26,6 +26,16 @@ import { newId } from '../lib/ids';
 import { nextOccurrence } from '../lib/recurrence';
 import { pruneFired } from '../lib/reminders';
 import { defaultCalendars } from '../lib/calendarEvents';
+import type { DeviceCalendar, DeviceEvent } from '../lib/cadenceNative';
+import {
+  buildEventOverride,
+  deletedDeviceCalendarIds,
+  eventSeriesKey,
+  materializeCalendars,
+  mergeDeviceCalendarsAndEvents,
+  materializeEvents,
+  updateCalendarOverride,
+} from '../lib/deviceCalendarSync';
 
 export type AppAction =
   | { type: 'addItem'; item: Item }
@@ -37,6 +47,16 @@ export type AppAction =
   | { type: 'addEvent'; event: CalendarEvent }
   | { type: 'updateEvent'; event: CalendarEvent }
   | { type: 'deleteEvent'; id: string }
+  | {
+      type: 'syncDeviceCalendars';
+      deviceCalendars: DeviceCalendar[];
+      deviceEvents: DeviceEvent[];
+      now: string;
+    }
+  | { type: 'saveEventOverride'; baseEventId: string; edited: CalendarEvent }
+  | { type: 'resetEventOverride'; key: string }
+  | { type: 'resetCalendarOverride'; id: string }
+  | { type: 'restoreHiddenDeviceItems' }
   | { type: 'toggleItem'; id: string; now: string; today: string }
   | { type: 'addSubject'; subject: Subject }
   | { type: 'renameSubject'; id: string; name: string }
@@ -62,6 +82,36 @@ type ToggleAction = Extract<AppAction, { type: 'toggleItem' }>;
 
 function calendarList(state: AppData): Calendar[] {
   return state.calendars && state.calendars.length > 0 ? state.calendars : defaultCalendars();
+}
+
+function localCalendarsOf(state: AppData): Calendar[] {
+  return calendarList(state).filter((c) => c.source !== 'device');
+}
+
+function localEventsOf(state: AppData): CalendarEvent[] {
+  return (state.events ?? []).filter((e) => e.source !== 'device');
+}
+
+function materializeStateEvents(
+  state: AppData,
+  eventOverrides: AppData['eventOverrides'],
+  eventTombstones: AppData['eventTombstones'],
+  calendarOverrides: AppData['calendarOverrides'] = state.calendarOverrides ?? {},
+  deviceEventBase: AppData['deviceEventBase'] = state.deviceEventBase ?? {},
+): AppData {
+  const deletedCalendars = deletedDeviceCalendarIds(calendarOverrides ?? {});
+  return {
+    ...state,
+    events: materializeEvents(
+      localEventsOf(state),
+      deviceEventBase ?? {},
+      eventOverrides ?? {},
+      eventTombstones ?? [],
+      deletedCalendars,
+    ),
+    eventOverrides,
+    eventTombstones,
+  };
 }
 
 /** Ticks a deadline on/off or rolls a routine forward. Returns `state` unchanged for unknown ids. */
@@ -128,15 +178,71 @@ export function reducer(state: AppData, action: AppAction): AppData {
         calendars: [...calendarList(state), action.calendar],
       };
 
-    case 'updateCalendar':
+    case 'updateCalendar': {
+      const existing = calendarList(state).find((c) => c.id === action.calendar.id);
+      if (existing?.source === 'device') {
+        const bases = { ...(state.deviceCalendarBase ?? {}) };
+        const base = bases[existing.id] ?? existing;
+        const overrides = { ...(state.calendarOverrides ?? {}) };
+        const nextOverride = updateCalendarOverride(
+          base,
+          existing,
+          overrides[existing.id],
+          action.calendar,
+        );
+        if (nextOverride) overrides[existing.id] = nextOverride;
+        else delete overrides[existing.id];
+        bases[existing.id] = { ...base, visible: action.calendar.visible };
+        return {
+          ...state,
+          calendars: materializeCalendars(localCalendarsOf(state), bases, overrides),
+          deviceCalendarBase: bases,
+          calendarOverrides: overrides,
+        };
+      }
       return {
         ...state,
         calendars: calendarList(state).map((c) =>
           c.id === action.calendar.id ? action.calendar : c,
         ),
       };
+    }
+
+    case 'resetCalendarOverride': {
+      const target = calendarList(state).find((c) => c.id === action.id);
+      if (target?.source !== 'device') return state;
+      const overrides = { ...(state.calendarOverrides ?? {}) };
+      delete overrides[action.id];
+      const bases = { ...(state.deviceCalendarBase ?? {}) };
+      const base = bases[action.id] ?? target;
+      bases[action.id] = { ...base, visible: target.visible };
+      return {
+        ...state,
+        calendars: materializeCalendars(localCalendarsOf(state), bases, overrides),
+        deviceCalendarBase: bases,
+        calendarOverrides: overrides,
+      };
+    }
 
     case 'deleteCalendar': {
+      const target = calendarList(state).find((c) => c.id === action.id);
+      if (target?.source === 'device') {
+        const overrides = { ...(state.calendarOverrides ?? {}) };
+        overrides[action.id] = { ...(overrides[action.id] ?? {}), deleted: true };
+        const bases = state.deviceCalendarBase ?? {};
+        return {
+          ...state,
+          calendars: materializeCalendars(localCalendarsOf(state), bases, overrides),
+          events: materializeEvents(
+            localEventsOf(state),
+            state.deviceEventBase ?? {},
+            state.eventOverrides ?? {},
+            state.eventTombstones ?? [],
+            deletedDeviceCalendarIds(overrides),
+          ),
+          calendarOverrides: overrides,
+        };
+      }
       const calendars = calendarList(state).filter((c) => c.id !== action.id);
       const removedEvents = new Set(
         (state.events ?? []).filter((e) => e.calendarId === action.id).map((e) => e.id),
@@ -155,14 +261,27 @@ export function reducer(state: AppData, action: AppAction): AppData {
       };
     }
 
-    case 'addEvent':
+    case 'addEvent': {
+      const calendar = calendarList(state).find((c) => c.id === action.event.calendarId);
+      if (calendar?.source === 'device' || action.event.source === 'device') return state;
       return {
         ...state,
         events: [...(state.events ?? []), action.event],
       };
+    }
 
     case 'updateEvent': {
       const previous = (state.events ?? []).find((e) => e.id === action.event.id);
+      const previousCalendar = calendarList(state).find((c) => c.id === previous?.calendarId);
+      const nextCalendar = calendarList(state).find((c) => c.id === action.event.calendarId);
+      if (
+        previous?.source === 'device' ||
+        previousCalendar?.source === 'device' ||
+        action.event.source === 'device' ||
+        nextCalendar?.source === 'device'
+      ) {
+        return state;
+      }
       const timingChanged =
         !previous ||
         previous.start !== action.event.start ||
@@ -186,7 +305,15 @@ export function reducer(state: AppData, action: AppAction): AppData {
       };
     }
 
-    case 'deleteEvent':
+    case 'deleteEvent': {
+      const existing = (state.events ?? []).find((e) => e.id === action.id);
+      const existingCalendar = calendarList(state).find((c) => c.id === existing?.calendarId);
+      if (existing?.source === 'device' || existingCalendar?.source === 'device') {
+        if (!existing) return state;
+        const key = eventSeriesKey(existing);
+        const tombstones = Array.from(new Set([...(state.eventTombstones ?? []), key]));
+        return materializeStateEvents(state, state.eventOverrides, tombstones);
+      }
       return {
         ...state,
         events: (state.events ?? []).filter((e) => e.id !== action.id),
@@ -196,6 +323,62 @@ export function reducer(state: AppData, action: AppAction): AppData {
           ),
         ),
       };
+    }
+
+    case 'saveEventOverride': {
+      const bases = state.deviceEventBase ?? {};
+      const key = eventSeriesKey(action.edited);
+      const base =
+        bases[action.baseEventId] ??
+        Object.values(bases).find((candidate) => eventSeriesKey(candidate) === key);
+      if (!base) return state;
+      const override = buildEventOverride(base, action.edited);
+      const overrides = { ...(state.eventOverrides ?? {}) };
+      if (override) overrides[key] = override;
+      else delete overrides[key];
+      const tombstones = (state.eventTombstones ?? []).filter((item) => item !== key);
+      return materializeStateEvents(state, overrides, tombstones);
+    }
+
+    case 'resetEventOverride': {
+      const overrides = { ...(state.eventOverrides ?? {}) };
+      if (!(action.key in overrides)) return state;
+      delete overrides[action.key];
+      return materializeStateEvents(state, overrides, state.eventTombstones);
+    }
+
+    case 'restoreHiddenDeviceItems': {
+      const overrides: Record<string, NonNullable<AppData['calendarOverrides']>[string]> = {};
+      for (const [id, override] of Object.entries(state.calendarOverrides ?? {})) {
+        const { deleted: _deleted, ...rest } = override;
+        if (Object.keys(rest).length > 0) overrides[id] = rest;
+      }
+      const bases = state.deviceCalendarBase ?? {};
+      const deleted = deletedDeviceCalendarIds(overrides);
+      return {
+        ...state,
+        calendars: materializeCalendars(localCalendarsOf(state), bases, overrides),
+        events: materializeEvents(
+          localEventsOf(state),
+          state.deviceEventBase ?? {},
+          state.eventOverrides ?? {},
+          [],
+          deleted,
+        ),
+        calendarOverrides: overrides,
+        eventTombstones: [],
+      };
+    }
+
+    case 'syncDeviceCalendars': {
+      const merged = mergeDeviceCalendarsAndEvents(
+        state,
+        action.deviceCalendars,
+        action.deviceEvents,
+        action.now,
+      );
+      return { ...state, ...merged };
+    }
 
     case 'toggleItem': {
       // Completions count toward streaks, so ticking (or un-ticking) can unlock badges.

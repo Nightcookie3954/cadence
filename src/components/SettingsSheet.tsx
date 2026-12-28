@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { isNativePlatform } from '../lib/cadenceNative';
 import { Icon } from './Icons';
 import { BlockingPanel } from './settings/BlockingPanel';
+import { CalendarSyncPanel } from './settings/CalendarSyncPanel';
 import { DataPanel } from './settings/DataPanel';
 import { RemindersPanel } from './settings/RemindersPanel';
 
@@ -75,6 +76,8 @@ export function SettingsSheet({ onClose }: Props) {
         ) : null}
 
         <RemindersPanel onError={onError} onMessage={onMessage} />
+
+        {isNative ? <CalendarSyncPanel onError={onError} onMessage={onMessage} /> : null}
 
         {isNative ? <BlockingPanel onError={onError} onMessage={onMessage} /> : null}
 

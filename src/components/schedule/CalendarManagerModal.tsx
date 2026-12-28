@@ -14,6 +14,7 @@ export function CalendarManagerModal({ onClose }: Props) {
   const { data, dispatch } = useApp();
   const calendars = resolveCalendars(data.calendars);
   const events = data.events ?? [];
+  const calendarOverrides = data.calendarOverrides ?? {};
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +82,14 @@ export function CalendarManagerModal({ onClose }: Props) {
           {calendars.map((calendar) => {
             const count = events.filter((e) => e.calendarId === calendar.id).length;
             const removing = confirmDeleteId === calendar.id;
+            const isDevice = calendar.source === 'device';
+            const override = calendarOverrides[calendar.id];
+            const changedLabels = [
+              ...(override?.googleChanged?.name ? ['name'] : []),
+              ...(override?.googleChanged?.color ? ['colour'] : []),
+            ];
+            const hasAppearanceOverride =
+              isDevice && (override?.name !== undefined || override?.color !== undefined);
             return (
               <section className="calendar-manager-card" key={calendar.id}>
                 <div className="calendar-manager-head">
@@ -140,26 +149,48 @@ export function CalendarManagerModal({ onClose }: Props) {
                     />
                   </label>
                 </div>
+                {isDevice ? (
+                  <p className="field-hint calendar-synced-hint">
+                    Synced from your device calendar · edits and deletes stay in Cadence
+                    {changedLabels.length > 0
+                      ? ` · changed in Google (${changedLabels.join(', ')})`
+                      : ''}
+                  </p>
+                ) : null}
 
                 <div className="calendar-manager-foot">
                   <span className="field-hint">
                     {count} event{count === 1 ? '' : 's'}
                   </span>
-                  <button
-                    type="button"
-                    className={`btn btn-small btn-danger-ghost${removing ? ' armed' : ''}`}
-                    onClick={() => deleteCalendar(calendar)}
-                    onBlur={() => setConfirmDeleteId((id) => (id === calendar.id ? null : id))}
-                    disabled={calendars.length <= 1}
-                    title={calendars.length <= 1 ? 'Keep at least one calendar' : undefined}
-                  >
-                    <Icon name="trash" size={15} />
-                    {calendars.length <= 1
-                      ? 'Last calendar'
-                      : removing
-                        ? `Delete${count > 0 ? ` + ${count} event${count === 1 ? '' : 's'}` : ''}?`
-                        : 'Delete'}
-                  </button>
+                  <div className="calendar-manager-foot-actions">
+                    {hasAppearanceOverride ? (
+                      <button
+                        type="button"
+                        className="btn btn-small btn-ghost"
+                        onClick={() => dispatch({ type: 'resetCalendarOverride', id: calendar.id })}
+                      >
+                        Reset to Google version
+                      </button>
+                    ) : null}
+                    {isDevice ? <span className="badge-muted">Synced</span> : null}
+                    <button
+                      type="button"
+                      className={`btn btn-small btn-danger-ghost${removing ? ' armed' : ''}`}
+                      onClick={() => deleteCalendar(calendar)}
+                      onBlur={() => setConfirmDeleteId((id) => (id === calendar.id ? null : id))}
+                      disabled={!isDevice && calendars.length <= 1}
+                      title={!isDevice && calendars.length <= 1 ? 'Keep at least one calendar' : undefined}
+                    >
+                      <Icon name="trash" size={15} />
+                      {!isDevice && calendars.length <= 1
+                        ? 'Last calendar'
+                        : removing
+                          ? `${isDevice ? 'Remove' : 'Delete'}${count > 0 ? ` + ${count} event${count === 1 ? '' : 's'}` : ''}?`
+                          : isDevice
+                            ? 'Remove'
+                            : 'Delete'}
+                    </button>
+                  </div>
                 </div>
               </section>
             );

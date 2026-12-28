@@ -92,6 +92,9 @@
          via Capacitor's in-memory WebViewAssetLoader, and Cadence makes no
          network requests. -->
 
+    <!-- Read Google Calendar / device calendars already synced onto this phone. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Background reminders + completion / ongoing focus notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

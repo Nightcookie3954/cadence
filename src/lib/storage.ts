@@ -3,6 +3,10 @@ import type {
   AppData,
   Calendar,
   CalendarEvent,
+  CalendarOverride,
+  EventOverride,
+  EventOverrideBase,
+  EventOverrideField,
   EventReminder,
   Item,
   Recurrence,
@@ -137,6 +141,15 @@ function normalizeCalendar(raw: unknown): Calendar | null {
   if (typeof r.description === 'string' && r.description.trim()) {
     calendar.description = r.description.trim().slice(0, 300);
   }
+  if (r.source === 'device') {
+    calendar.source = 'device';
+    if (typeof r.deviceId === 'string' && r.deviceId.trim()) {
+      calendar.deviceId = r.deviceId.trim();
+    }
+    if (typeof r.accountName === 'string' && r.accountName.trim()) {
+      calendar.accountName = r.accountName.trim().slice(0, 120);
+    }
+  }
   return calendar;
 }
 
@@ -210,6 +223,10 @@ function normalizeCalendarEvent(raw: unknown): CalendarEvent | null {
   if (typeof r.location === 'string' && r.location.trim()) {
     event.location = r.location.trim().slice(0, 200);
   }
+  if (r.source === 'device') event.source = 'device';
+  if (typeof r.sourceEventId === 'string' && r.sourceEventId.trim()) {
+    event.sourceEventId = r.sourceEventId.trim();
+  }
   return event;
 }
 
@@ -220,6 +237,94 @@ function isSampleId(id: string): boolean {
 
 function isSampleReminderKey(key: string): boolean {
   return key.split('|').some(isSampleId);
+}
+
+const EVENT_OVERRIDE_FIELDS: EventOverrideField[] = [
+  'title',
+  'description',
+  'location',
+  'color',
+  'start',
+  'end',
+  'allDay',
+];
+
+function normalizeCalendarOverride(raw: unknown): CalendarOverride | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const override: CalendarOverride = {};
+  if (typeof r.name === 'string' && r.name.trim()) override.name = r.name.trim().slice(0, 60);
+  if (typeof r.color === 'string' && HEX_COLOR.test(r.color.trim())) override.color = r.color.trim();
+  if (r.deleted === true) override.deleted = true;
+  if (typeof r.baseName === 'string') override.baseName = r.baseName.slice(0, 60);
+  if (typeof r.baseColor === 'string' && HEX_COLOR.test(r.baseColor.trim())) {
+    override.baseColor = r.baseColor.trim();
+  }
+  if (r.googleChanged && typeof r.googleChanged === 'object' && !Array.isArray(r.googleChanged)) {
+    const g = r.googleChanged as Record<string, unknown>;
+    const changed: { name?: boolean; color?: boolean } = {};
+    if (g.name === true) changed.name = true;
+    if (g.color === true) changed.color = true;
+    if (Object.keys(changed).length > 0) override.googleChanged = changed;
+  }
+  return Object.keys(override).length > 0 ? override : null;
+}
+
+function normalizeEventOverrideBase(raw: unknown): EventOverrideBase | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const base: EventOverrideBase = {};
+  if (typeof r.title === 'string') base.title = r.title;
+  if (typeof r.description === 'string') base.description = r.description;
+  if (typeof r.location === 'string') base.location = r.location;
+  if (typeof r.color === 'string' && HEX_COLOR.test(r.color.trim())) base.color = r.color.trim();
+  else if (r.color === null) base.color = null;
+  if (typeof r.start === 'string' && isValidIsoDateTime(r.start)) base.start = r.start;
+  if (typeof r.end === 'string' && isValidIsoDateTime(r.end)) base.end = r.end;
+  if (typeof r.allDay === 'boolean') base.allDay = r.allDay;
+  return Object.keys(base).length > 0 ? base : undefined;
+}
+
+function normalizeEventOverride(raw: unknown): EventOverride | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const override: EventOverride = {};
+  if (typeof r.title === 'string') override.title = r.title.slice(0, 200);
+  if (typeof r.description === 'string') override.description = r.description;
+  if (typeof r.location === 'string') override.location = r.location.slice(0, 200);
+  if (typeof r.color === 'string' && HEX_COLOR.test(r.color.trim())) override.color = r.color.trim();
+  else if (r.color === null) override.color = null;
+  if (typeof r.start === 'string' && isValidIsoDateTime(r.start)) override.start = r.start;
+  if (typeof r.end === 'string' && isValidIsoDateTime(r.end)) override.end = r.end;
+  if (typeof r.allDay === 'boolean') override.allDay = r.allDay;
+  if (typeof r.baseEventId === 'string' && r.baseEventId.trim()) {
+    override.baseEventId = r.baseEventId.trim();
+  }
+  const base = normalizeEventOverrideBase(r.base);
+  if (base) override.base = base;
+  if (r.googleChanged && typeof r.googleChanged === 'object' && !Array.isArray(r.googleChanged)) {
+    const g = r.googleChanged as Record<string, unknown>;
+    const changed: Partial<Record<EventOverrideField, boolean>> = {};
+    for (const field of EVENT_OVERRIDE_FIELDS) {
+      if (g[field] === true) changed[field] = true;
+    }
+    if (Object.keys(changed).length > 0) override.googleChanged = changed;
+  }
+  return Object.keys(override).length > 0 ? override : null;
+}
+
+function normalizeRecord<T>(
+  raw: unknown,
+  normalize: (value: unknown) => T | null,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!key.trim()) continue;
+    const normalized = normalize(value);
+    if (normalized !== null) out[key] = normalized;
+  }
+  return out;
 }
 
 /** Coerces unknown input (stored data or an imported backup) into safe AppData. */
@@ -294,6 +399,13 @@ export function sanitizeData(raw: unknown): AppData {
       };
     }
   }
+  const deviceCalendarBase = normalizeRecord(r.deviceCalendarBase, normalizeCalendar);
+  const deviceEventBase = normalizeRecord(r.deviceEventBase, normalizeCalendarEvent);
+  const calendarOverrides = normalizeRecord(r.calendarOverrides, normalizeCalendarOverride);
+  const eventOverrides = normalizeRecord(r.eventOverrides, normalizeEventOverride);
+  const eventTombstones = Array.isArray(r.eventTombstones)
+    ? r.eventTombstones.filter((key): key is string => typeof key === 'string' && key.trim() !== '')
+    : [];
   return {
     version: 1,
     items,
@@ -308,6 +420,11 @@ export function sanitizeData(raw: unknown): AppData {
     achievements,
     calendars,
     events,
+    deviceCalendarBase,
+    deviceEventBase,
+    calendarOverrides,
+    eventOverrides,
+    eventTombstones,
   };
 }
 

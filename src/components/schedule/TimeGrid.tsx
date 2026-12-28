@@ -10,6 +10,7 @@ import {
 } from '../../lib/calendarEvents';
 import { formatLong, weekdayShort } from '../../lib/dates';
 import { Icon } from '../Icons';
+import { contrastTextColor } from '../../lib/color';
 
 interface Props {
   days: string[];
@@ -25,7 +26,11 @@ const HOUR_HEIGHT = 48;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 function eventStyle(occ: ScheduleOccurrence, extra: CSSProperties = {}): CSSProperties {
-  return { '--cal-color': occ.color, ...extra } as CSSProperties;
+  return {
+    '--cal-color': occ.color,
+    '--cal-ink': contrastTextColor(occ.color),
+    ...extra,
+  } as CSSProperties;
 }
 
 export function TimeGrid({

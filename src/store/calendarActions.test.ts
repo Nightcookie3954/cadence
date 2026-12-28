@@ -80,6 +80,78 @@ describe('calendar reducer actions', () => {
     ]);
   });
 
+  it('stores imported calendar edits as overrides and allows local removal', () => {
+    const deviceCalendar = makeCalendar({
+      id: 'device_cal_10',
+      name: 'Family',
+      color: '#ffff00',
+      source: 'device',
+      deviceId: '10',
+    });
+    const base = { ...emptyData(), calendars: [...emptyData().calendars!, deviceCalendar] };
+    const updated = reducer(base, {
+      type: 'updateCalendar',
+      calendar: { ...deviceCalendar, name: 'My family', color: '#000000', visible: false },
+    });
+    expect(updated.calendars!.find((c) => c.id === 'device_cal_10')).toMatchObject({
+      name: 'My family',
+      color: '#000000',
+      visible: false,
+    });
+    expect(updated.calendarOverrides?.['device_cal_10']).toMatchObject({
+      name: 'My family',
+      color: '#000000',
+    });
+    const removed = reducer(updated, { type: 'deleteCalendar', id: 'device_cal_10' });
+    expect(removed.calendars!.some((c) => c.id === 'device_cal_10')).toBe(false);
+    expect(removed.calendarOverrides?.['device_cal_10']?.deleted).toBe(true);
+  });
+
+  it('rejects adding local events directly to device calendars', () => {
+    const deviceCalendar = makeCalendar({
+      id: 'device_cal_10',
+      name: 'Family',
+      source: 'device',
+      deviceId: '10',
+    });
+    const base = {
+      ...emptyData(),
+      calendars: [...emptyData().calendars!, deviceCalendar],
+      events: [makeEvent({ id: 'local_ev', calendarId: 'cal_personal' })],
+    };
+    expect(
+      reducer(base, {
+        type: 'addEvent',
+        event: makeEvent({ id: 'new', calendarId: 'device_cal_10' }),
+      }),
+    ).toBe(base);
+  });
+
+  it('removes device calendars and events that disappeared on re-sync', () => {
+    const deviceCalendar = makeCalendar({
+      id: 'device_cal_10',
+      name: 'Family',
+      source: 'device',
+      deviceId: '10',
+    });
+    const base = {
+      ...emptyData(),
+      calendars: [...emptyData().calendars!, deviceCalendar],
+      events: [
+        makeEvent({ id: 'device_ev', calendarId: 'device_cal_10', source: 'device' }),
+        makeEvent({ id: 'local_ev', calendarId: 'cal_personal' }),
+      ],
+    };
+    const next = reducer(base, {
+      type: 'syncDeviceCalendars',
+      deviceCalendars: [],
+      deviceEvents: [],
+      now: '2026-12-18T12:00:00.000Z',
+    });
+    expect(next.calendars?.some((c) => c.id === 'device_cal_10')).toBe(false);
+    expect(next.events?.map((e) => e.id)).toEqual(['local_ev']);
+  });
+
   it('deleting a calendar without events still removes it', () => {
     const state = { ...emptyData(), events: [makeEvent()] };
     const next = reducer(state, { type: 'deleteCalendar', id: 'cal_1' });
