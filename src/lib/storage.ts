@@ -100,13 +100,21 @@ function normalizeSession(raw: unknown): StudySession | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== 'string' || typeof r.subjectId !== 'string') return null;
-  const minutes = Math.round(Number(r.minutes));
-  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+  const rawSeconds = Number(r.seconds);
+  const rawMinutes = Number(r.minutes);
+  const seconds =
+    Number.isFinite(rawSeconds) && rawSeconds > 0
+      ? Math.round(rawSeconds)
+      : Number.isFinite(rawMinutes) && rawMinutes > 0
+        ? Math.round(rawMinutes * 60)
+        : NaN;
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
   return {
     id: r.id,
     subjectId: r.subjectId,
     subjectName: str(r.subjectName, 'Study'),
-    minutes,
+    minutes: seconds / 60,
+    seconds,
     startedAt: str(r.startedAt, new Date().toISOString()),
     endedAt: str(r.endedAt, new Date().toISOString()),
   };

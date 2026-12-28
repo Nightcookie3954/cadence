@@ -4,10 +4,9 @@ import {
   MAX_BREAK_MINUTES,
   MAX_FOCUS_MINUTES,
   MAX_ROUNDS,
-  MIN_BREAK_MINUTES,
-  MIN_FOCUS_MINUTES,
   MIN_ROUNDS,
   PRESET_DURATIONS,
+  formatDuration,
   formatEndLabel,
 } from '../../lib/focusDuration';
 import type { FocusPhaseInfo, FocusSession } from '../../lib/focusSession';
@@ -26,20 +25,24 @@ interface Props {
   onSelectSubject: (id: string) => void;
   mode: FocusScheduleMode;
   onSelectMode: (mode: FocusScheduleMode) => void;
-  durationMin: number;
-  onSelectDuration: (minutes: number) => void;
+  durationSeconds: number;
+  onSelectDuration: (seconds: number) => void;
   customMode: boolean;
-  customInput: string;
+  customMinInput: string;
+  customSecInput: string;
   customError: string | null;
   onSelectCustom: () => void;
-  onChangeCustom: (value: string) => void;
-  breakInput: string;
+  onChangeCustomMin: (value: string) => void;
+  onChangeCustomSec: (value: string) => void;
+  breakMinInput: string;
+  breakSecInput: string;
   roundsInput: string;
   breakError: string | null;
   roundsError: string | null;
-  onChangeBreak: (value: string) => void;
+  onChangeBreakMin: (value: string) => void;
+  onChangeBreakSec: (value: string) => void;
   onChangeRounds: (value: string) => void;
-  planTotalMinutes: number;
+  planTotalSeconds: number;
   planRounds: number;
   planSummary: string;
   session: FocusSession | null;
@@ -66,20 +69,24 @@ export function FocusTimer({
   onSelectSubject,
   mode,
   onSelectMode,
-  durationMin,
+  durationSeconds,
   onSelectDuration,
   customMode,
-  customInput,
+  customMinInput,
+  customSecInput,
   customError,
   onSelectCustom,
-  onChangeCustom,
-  breakInput,
+  onChangeCustomMin,
+  onChangeCustomSec,
+  breakMinInput,
+  breakSecInput,
   roundsInput,
   breakError,
   roundsError,
-  onChangeBreak,
+  onChangeBreakMin,
+  onChangeBreakSec,
   onChangeRounds,
-  planTotalMinutes,
+  planTotalSeconds,
   planRounds,
   planSummary,
   session,
@@ -100,10 +107,11 @@ export function FocusTimer({
 }: Props) {
   const onBreak = phase?.phase === 'break';
   const hasPlanErrors = customError !== null || breakError !== null || roundsError !== null;
+  const durationLabel = formatDuration(durationSeconds);
   const startLabel =
     mode === 'intervals' && planRounds > 1
-      ? `Start ${planRounds} × ${durationMin}-min plan`
-      : `Start ${durationMin}-minute focus`;
+      ? `Start ${planRounds} × ${durationLabel} plan`
+      : `Start ${durationLabel} focus`;
   const ringLabel = session
     ? onBreak
       ? `Break · after ${phase?.round ?? 1} of ${session.rounds}`
@@ -171,29 +179,42 @@ export function FocusTimer({
             </div>
             {mode === 'intervals' ? (
               <div className="interval-setup">
-                <div className="plan-fields">
+                <div className="plan-fields plan-fields-3">
                   <div className="plan-field">
                     <label className="field-label" htmlFor="break-minutes">
-                      Break (min)
+                      Break min
                     </label>
                     <input
                       id="break-minutes"
                       className="input"
                       type="number"
                       inputMode="numeric"
-                      min={MIN_BREAK_MINUTES}
+                      min={0}
                       max={MAX_BREAK_MINUTES}
                       step={1}
-                      value={breakInput}
+                      value={breakMinInput}
                       aria-invalid={breakError ? true : undefined}
-                      aria-describedby={breakError ? 'break-minutes-error' : undefined}
-                      onChange={(e) => onChangeBreak(e.target.value)}
+                      aria-describedby={breakError ? 'break-duration-error' : undefined}
+                      onChange={(e) => onChangeBreakMin(e.target.value)}
                     />
-                    {breakError ? (
-                      <p className="field-error" id="break-minutes-error" role="alert">
-                        {breakError}
-                      </p>
-                    ) : null}
+                  </div>
+                  <div className="plan-field">
+                    <label className="field-label" htmlFor="break-seconds">
+                      Break sec
+                    </label>
+                    <input
+                      id="break-seconds"
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={59}
+                      step={1}
+                      value={breakSecInput}
+                      aria-invalid={breakError ? true : undefined}
+                      aria-describedby={breakError ? 'break-duration-error' : undefined}
+                      onChange={(e) => onChangeBreakSec(e.target.value)}
+                    />
                   </div>
                   <div className="plan-field">
                     <label className="field-label" htmlFor="rounds-count">
@@ -212,13 +233,18 @@ export function FocusTimer({
                       aria-describedby={roundsError ? 'rounds-count-error' : undefined}
                       onChange={(e) => onChangeRounds(e.target.value)}
                     />
-                    {roundsError ? (
-                      <p className="field-error" id="rounds-count-error" role="alert">
-                        {roundsError}
-                      </p>
-                    ) : null}
                   </div>
                 </div>
+                {breakError ? (
+                  <p className="field-error" id="break-duration-error" role="alert">
+                    {breakError}
+                  </p>
+                ) : null}
+                {roundsError ? (
+                  <p className="field-error" id="rounds-count-error" role="alert">
+                    {roundsError}
+                  </p>
+                ) : null}
                 {!hasPlanErrors && planSummary ? (
                   <p className="field-hint interval-summary">{planSummary}</p>
                 ) : null}
@@ -236,9 +262,9 @@ export function FocusTimer({
                   <button
                     key={d}
                     type="button"
-                    className={!customMode && durationMin === d ? 'active' : ''}
-                    aria-pressed={!customMode && durationMin === d}
-                    onClick={() => onSelectDuration(d)}
+                    className={!customMode && durationSeconds === d * 60 ? 'active' : ''}
+                    aria-pressed={!customMode && durationSeconds === d * 60}
+                    onClick={() => onSelectDuration(d * 60)}
                   >
                     {d} min
                   </button>
@@ -255,28 +281,53 @@ export function FocusTimer({
             </div>
             {customMode ? (
               <div className="custom-duration">
-                <label className="field-label" htmlFor="custom-duration-minutes">
-                  Minutes ({MIN_FOCUS_MINUTES}–{MAX_FOCUS_MINUTES})
-                </label>
-                <input
-                  id="custom-duration-minutes"
-                  className="input custom-duration-input"
-                  type="number"
-                  inputMode="numeric"
-                  min={MIN_FOCUS_MINUTES}
-                  max={MAX_FOCUS_MINUTES}
-                  step={1}
-                  value={customInput}
-                  aria-invalid={customError ? true : undefined}
-                  aria-describedby={customError ? 'custom-duration-error' : undefined}
-                  onChange={(e) => onChangeCustom(e.target.value)}
-                />
+                <div className="plan-fields">
+                  <div className="plan-field">
+                    <label className="field-label" htmlFor="custom-duration-minutes">
+                      Minutes
+                    </label>
+                    <input
+                      id="custom-duration-minutes"
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={MAX_FOCUS_MINUTES}
+                      step={1}
+                      value={customMinInput}
+                      aria-invalid={customError ? true : undefined}
+                      aria-describedby={customError ? 'custom-duration-error' : undefined}
+                      onChange={(e) => onChangeCustomMin(e.target.value)}
+                    />
+                  </div>
+                  <div className="plan-field">
+                    <label className="field-label" htmlFor="custom-duration-seconds">
+                      Seconds
+                    </label>
+                    <input
+                      id="custom-duration-seconds"
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={59}
+                      step={1}
+                      value={customSecInput}
+                      aria-invalid={customError ? true : undefined}
+                      aria-describedby={customError ? 'custom-duration-error' : undefined}
+                      onChange={(e) => onChangeCustomSec(e.target.value)}
+                    />
+                  </div>
+                </div>
                 {customError ? (
                   <p className="field-error" id="custom-duration-error" role="alert">
                     {customError}
                   </p>
                 ) : (
-                  <p className="field-hint">Strict sessions can’t be stopped early, so pick wisely.</p>
+                  <p className="field-hint">
+                    From 1 second up to {MAX_FOCUS_MINUTES} min. Strict sessions can’t be stopped early, so pick
+                    wisely.
+                  </p>
                 )}
               </div>
             ) : null}
@@ -320,7 +371,7 @@ export function FocusTimer({
         <>
           {session.rounds > 1 ? (
             <p className="plan-running-hint">
-              {session.durationMinutes} min focus + {session.breakMinutes} min break ·{' '}
+              {formatDuration(session.durationSeconds)} focus + {formatDuration(session.breakSeconds)} break ·{' '}
               {session.rounds} rounds
             </p>
           ) : null}
@@ -345,7 +396,7 @@ export function FocusTimer({
             {starting ? 'Starting…' : startLabel}
           </button>
           {!hasPlanErrors ? (
-            <p className="timer-end-hint">{formatEndLabel(Date.now(), planTotalMinutes)}</p>
+            <p className="timer-end-hint">{formatEndLabel(Date.now(), planTotalSeconds)}</p>
           ) : null}
         </div>
       )}

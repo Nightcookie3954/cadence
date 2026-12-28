@@ -5,6 +5,13 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 - No account, no server, no tracking. Everything stays on your phone.
 - **Android app** (Capacitor) is the product: background local notifications, strict Focus sessions, and Unplug-style “No time left” app blocking. The browser/PWA build remains only as a development preview (no app blocking; reminders only while open) — you do not need it on your phone.
 
+### What's new in v0.6.1
+
+- **Seconds in focus and break lengths:** custom Focus now has separate **Minutes** and **Seconds** fields, and Intervals has **Break min / Break sec** alongside Rounds. Both accept 0–59 seconds.
+- **No 5-minute focus floor:** custom focus can be as short as **1 second** (0 min 1 sec) and up to 180 min. Break can be from 1 second up to 60 min.
+- **Exact short sessions:** each finished focus block keeps its exact second-level duration. Stats and recent sessions show seconds for short or leftover amounts (for example `30 s` or `1 min 30 s`) instead of rounding to 0.
+- **Seamless upgrade:** plans and logs saved in the old minute format are converted to seconds automatically; existing presets (15 / 25 / 50 min) are unchanged.
+
 ### What's new in v0.6.0
 
 - **Fresh countdown in every phase:** the ongoing Focus notification now shows an explicit, always-positive countdown for the current focus block or break. It refreshes every second, so entering a break immediately starts a new break countdown instead of showing negative or stale seconds.
@@ -76,7 +83,7 @@ A calm, local-only app for **deadlines**, **recurring life admin**, and **strict
 | Tab | What it does |
 | --- | --- |
 | **Today** | Daily overview: focus minutes, what's due/overdue, next up, coming 7 days. |
-| **Focus** | Strict study timer per subject. Choose **Single** (15 / 25 / 50 min, or custom 5–180 min) or **Intervals** (focus block, break, repeat 1–99 rounds). Breaks unlock blocked apps; the next focus block re-enables blocking automatically. Once started a plan **cannot be paused, stopped or cancelled** — it ends automatically after the final focus block and logs each block as a session. Recent sessions; the weekly chart and subject breakdown live in Stats. |
+| **Focus** | Strict study timer per subject. Choose **Single** (15 / 25 / 50 min, or custom from 0 min 1 sec up to 180 min) or **Intervals** (focus block and break with minutes + seconds, repeat 1–99 rounds). Breaks unlock blocked apps; the next focus block re-enables blocking automatically. Once started a plan **cannot be paused, stopped or cancelled** — it ends automatically after the final focus block and logs each block as a session with exact seconds. Recent sessions; the weekly chart and subject breakdown live in Stats. |
 | **Schedule** | Unified calendar with Month, Week, Day, Year and Agenda views. Events (all-day, multi-day, recurring, per-event colours, multiple reminders) live in colour-coded calendars alongside deadlines and routines. Includes event search, list filters, calendar visibility/management, and one-way syncing of Android/Google device calendars with a local edit-override layer. |
 | **Stats** | Streaks, overall and per-subject focus totals, last-7-days chart, best start time, weekly completions, and 14 achievement badges with progress. |
 
@@ -176,10 +183,10 @@ Accessibility services show Android’s standard warning (“can read all screen
 
 ## Install the APK
 
-1. Get `cadence-0.6.0.apk` onto your phone, any of these ways:
-   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.6.0.apk`.
-   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.6.0.apk` while `python3 -m http.server 8000 --directory releases` is running here.
-   - **USB:** copy `releases/cadence-0.6.0.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.6.0.apk`.
+1. Get `cadence-0.6.1.apk` onto your phone, any of these ways:
+   - **GitHub Release (repo is private, so sign in as Nightcookie3954 first):** open `https://github.com/Nightcookie3954/cadence/releases/latest` in your phone browser → **Assets** → tap `cadence-0.6.1.apk`.
+   - **Same Wi-Fi as this Mac:** on the phone open `http://<mac-ip>:8000/cadence-0.6.1.apk` while `python3 -m http.server 8000 --directory releases` is running here.
+   - **USB:** copy `releases/cadence-0.6.1.apk` from this project to the phone, or with USB debugging on run `adb install -r releases/cadence-0.6.1.apk`.
 2. Open the downloaded file. Android will ask to allow installing unknown apps for the app you opened it from (Files/Chrome) — allow it for that one app.
 3. Play Protect may warn that it hasn’t seen this app before (it is self-signed, not from Play). Choose to install anyway.
 4. Open **Cadence**, then grant the permissions above from **Settings** inside the app (for ColorOS, follow the ColorOS checklist above).
@@ -268,8 +275,8 @@ src/                              React + TypeScript web layer (shared by PWA an
   lib/cadenceNative.ts            JS bridge to the CadenceNative Capacitor plugin
   lib/unplugBlocklist.ts          Unplug's default blocked apps (12 packages)
   lib/blocklist.ts                package-name validation + blocklist normalization
-  lib/focusDuration.ts            focus/break/rounds parsing (5-180 / 1-60 / 1-99) + end labels
-  lib/focusSession.ts             plan timing (focus/break phases), block splitting + web fallback persistence
+  lib/focusDuration.ts            focus/break minutes+seconds parsing (1 s-180 min / 1 s-60 min), rounds 1-99 + labels
+  lib/focusSession.ts             second-level plan timing (focus/break phases), block splitting + web fallback persistence
   lib/{dates,recurrence,reminders,storage,photos,image,notifications,ids}.ts
   store/AppStore.tsx              reducer + context + localStorage persistence
   styles.css                      design tokens + all styles

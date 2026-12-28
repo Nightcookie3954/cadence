@@ -136,11 +136,19 @@ export function relativeDayLabel(dateStr: string, today: string = todayStr()): s
 }
 
 export function formatMinutes(total: number): string {
-  const m = Math.max(0, Math.round(total));
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  const rem = m % 60;
-  return rem === 0 ? `${h} h` : `${h} h ${rem} min`;
+  const totalSeconds = Math.max(0, Math.round(total * 60));
+  if (totalSeconds === 0) return '0 min';
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  if (h > 0) {
+    const parts = [`${h} h`];
+    if (m > 0) parts.push(`${m} min`);
+    if (s > 0) parts.push(`${s} s`);
+    return parts.join(' ');
+  }
+  return s > 0 ? `${m} min ${s} s` : `${m} min`;
 }
 
 export function formatClock(totalSeconds: number): string {

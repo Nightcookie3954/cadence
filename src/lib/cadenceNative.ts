@@ -48,10 +48,10 @@ export interface StartFocusOptions {
   subjectId: string;
   subjectName: string;
   color: string;
-  /** Focus block length in minutes. */
-  durationMinutes: number;
-  /** Break length between focus blocks in minutes. 0 = no breaks. */
-  breakMinutes: number;
+  /** Focus block length in seconds (minimum 1 second). */
+  durationSeconds: number;
+  /** Break length between focus blocks in seconds. 0 = no breaks. */
+  breakSeconds: number;
   /** Number of focus blocks in the plan. 1 = a single session. */
   rounds: number;
   /** Play the alarm sound at each zero (focus block end, break end, final end). */

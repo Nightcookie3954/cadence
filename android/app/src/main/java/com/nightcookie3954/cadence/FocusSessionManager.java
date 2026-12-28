@@ -114,30 +114,31 @@ final class FocusSessionManager {
         String subjectId,
         String subjectName,
         String color,
-        int durationMinutes
+        int durationSeconds
     ) {
-        return startFocus(context, id, subjectId, subjectName, color, durationMinutes, 0, 1, true);
+        return startFocus(context, id, subjectId, subjectName, color, durationSeconds, 0, 1, true);
     }
 
-    /** Starts a multi-round plan with the alarm setting enabled (legacy test/helper overload). */
+    /** Starts a multi-round plan with the alarm setting enabled (helper overload). */
     static FocusSessionStore.Session startFocus(
         Context context,
         String id,
         String subjectId,
         String subjectName,
         String color,
-        int durationMinutes,
-        int breakMinutes,
+        int durationSeconds,
+        int breakSeconds,
         int rounds
     ) {
-        return startFocus(context, id, subjectId, subjectName, color, durationMinutes, breakMinutes, rounds, true);
+        return startFocus(context, id, subjectId, subjectName, color, durationSeconds, breakSeconds, rounds, true);
     }
 
     /**
      * Starts a strict plan. A multi-round plan runs: focus, break, focus, …,
-     * ending after its final focus block (no trailing break). `alarmEnabled`
-     * is captured now and decides whether each zero plays the alarm or stays
-     * silent. Returns null when another plan is already running.
+     * ending after its final focus block (no trailing break). Durations are
+     * whole seconds (minimum focus 1 second). `alarmEnabled` is captured now
+     * and decides whether each zero plays the alarm or stays silent. Returns
+     * null when another plan is already running.
      */
     static FocusSessionStore.Session startFocus(
         Context context,
@@ -145,8 +146,8 @@ final class FocusSessionManager {
         String subjectId,
         String subjectName,
         String color,
-        int durationMinutes,
-        int breakMinutes,
+        int durationSeconds,
+        int breakSeconds,
         int rounds,
         boolean alarmEnabled
     ) {
@@ -157,17 +158,18 @@ final class FocusSessionManager {
 
             ensureChannels(context);
             int safeRounds = Math.max(1, Math.min(FocusSessionStore.MAX_ROUNDS, rounds));
-            int safeBreak = Math.max(0, breakMinutes);
+            int safeFocus = Math.max(1, durationSeconds);
+            int safeBreak = Math.max(0, breakSeconds);
             long now = System.currentTimeMillis();
-            long focusMs = durationMinutes * 60_000L;
-            long cycleMs = focusMs + safeBreak * 60_000L;
+            long focusMs = safeFocus * 1000L;
+            long cycleMs = focusMs + safeBreak * 1000L;
             long endsAt = now + (safeRounds - 1) * cycleMs + focusMs;
             FocusSessionStore.Session session = new FocusSessionStore.Session(
                 id,
                 subjectId,
                 subjectName,
                 color,
-                durationMinutes,
+                safeFocus,
                 safeBreak,
                 safeRounds,
                 alarmEnabled,
@@ -475,20 +477,41 @@ final class FocusSessionManager {
         return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 
+    /** Human duration for notifications: "45 s", "25 min", "1 min 30 s", "1 h 5 min". */
+    static String formatDuration(int totalSeconds) {
+        int s = Math.max(0, totalSeconds);
+        if (s == 0) return "0 s";
+        if (s < 60) return s + " s";
+        int h = s / 3600;
+        int m = (s % 3600) / 60;
+        int rem = s % 60;
+        if (h > 0) {
+            StringBuilder out = new StringBuilder(h + " h");
+            if (m > 0) out.append(" ").append(m).append(" min");
+            if (rem > 0) out.append(" ").append(rem).append(" s");
+            return out.toString();
+        }
+        return rem > 0 ? m + " min " + rem + " s" : m + " min";
+    }
+
     static void postCompletionNotification(Context context, FocusSessionStore.Session session) {
         String text;
         if (session.rounds > 1) {
             text =
-                session.totalFocusMinutes() +
-                " min (" +
+                formatDuration(session.totalFocusSeconds()) +
+                " (" +
                 session.rounds +
                 " × " +
-                session.durationMinutes +
-                " min) of " +
+                formatDuration(session.durationSeconds) +
+                ") of " +
                 session.subjectName +
                 " logged. Nicely done.";
         } else {
-            text = session.durationMinutes + " min of " + session.subjectName + " logged. Nicely done.";
+            text =
+                formatDuration(session.durationSeconds) +
+                " of " +
+                session.subjectName +
+                " logged. Nicely done.";
         }
         postHeadsUp(context, session, "Finished — well done!", text);
     }
@@ -505,8 +528,8 @@ final class FocusSessionManager {
             " of " +
             session.rounds +
             " done. Break for " +
-            session.breakMinutes +
-            " min — blocked apps are unlocked. Study resumes at " +
+            formatDuration(session.breakSeconds) +
+            " — blocked apps are unlocked. Study resumes at " +
             formatClockTime(session.phaseEndsAt(now)) +
             ".";
         postHeadsUp(context, session, "Break time", text);

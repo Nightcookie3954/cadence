@@ -7,14 +7,13 @@ import {
   MAX_BREAK_MINUTES,
   MAX_FOCUS_MINUTES,
   MAX_ROUNDS,
-  MIN_BREAK_MINUTES,
-  MIN_FOCUS_MINUTES,
   MIN_ROUNDS,
+  formatDuration,
   parseBreakDuration,
   parseCustomDuration,
   parseRounds,
 } from '../../lib/focusDuration';
-import { focusPhaseAt, planTotalMinutes } from '../../lib/focusSession';
+import { focusPhaseAt, planTotalSeconds } from '../../lib/focusSession';
 import { isNativePlatform } from '../../lib/cadenceNative';
 import { useFocusSession } from '../../hooks/useFocusSession';
 import { EmptyState } from '../EmptyState';
@@ -35,62 +34,70 @@ export function FocusView({ onOpenSettings }: Props) {
   const { subjects, sessions } = data;
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
-  const [durationMin, setDurationMin] = useState(25);
+  const [durationSeconds, setDurationSeconds] = useState(25 * 60);
   const [scheduleMode, setScheduleMode] = useState<FocusScheduleMode>('single');
-  const [breakInput, setBreakInput] = useState('5');
+  const [breakMinInput, setBreakMinInput] = useState('5');
+  const [breakSecInput, setBreakSecInput] = useState('0');
   const [roundsInput, setRoundsInput] = useState('4');
   const [customMode, setCustomMode] = useState(false);
-  const [customInput, setCustomInput] = useState('30');
+  const [customMinInput, setCustomMinInput] = useState('30');
+  const [customSecInput, setCustomSecInput] = useState('0');
   const [subjectSheet, setSubjectSheet] = useState<'new' | 'manage' | null>(null);
 
   const selectedSubject: Subject | null =
     subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
 
-  const customMinutes = parseCustomDuration(customInput);
+  const customSeconds = parseCustomDuration(customMinInput, customSecInput);
   const customError =
-    customMode && customMinutes === null
-      ? `Enter a whole number from ${MIN_FOCUS_MINUTES} to ${MAX_FOCUS_MINUTES}.`
+    customMode && customSeconds === null
+      ? `Enter 0–${MAX_FOCUS_MINUTES} min and 0–59 sec (at least 1 sec).`
       : null;
 
-  const parsedBreak = parseBreakDuration(breakInput);
+  const parsedBreakSeconds = parseBreakDuration(breakMinInput, breakSecInput);
   const parsedRounds = parseRounds(roundsInput);
   const intervalsOn = scheduleMode === 'intervals';
   const breakError =
-    intervalsOn && parsedBreak === null
-      ? `${MIN_BREAK_MINUTES}–${MAX_BREAK_MINUTES} whole minutes.`
+    intervalsOn && parsedBreakSeconds === null
+      ? `Enter 0–${MAX_BREAK_MINUTES} min and 0–59 sec (at least 1 sec).`
       : null;
   const roundsError =
     intervalsOn && parsedRounds === null
       ? `${MIN_ROUNDS}–${MAX_ROUNDS} whole rounds.`
       : null;
-  const activeBreakMinutes = intervalsOn ? (parsedBreak ?? 0) : 0;
+  const activeBreakSeconds = intervalsOn ? (parsedBreakSeconds ?? 0) : 0;
   const activeRounds = intervalsOn ? (parsedRounds ?? 1) : 1;
-  const planMinutes =
-    intervalsOn && parsedBreak !== null && parsedRounds !== null
-      ? planTotalMinutes(durationMin, parsedBreak, parsedRounds)
-      : durationMin;
+  const planSeconds =
+    intervalsOn && parsedBreakSeconds !== null && parsedRounds !== null
+      ? planTotalSeconds(durationSeconds, parsedBreakSeconds, parsedRounds)
+      : durationSeconds;
   const planSummary =
-    intervalsOn && parsedBreak !== null && parsedRounds !== null
+    intervalsOn && parsedBreakSeconds !== null && parsedRounds !== null
       ? parsedRounds === 1
-        ? `1 round · ${durationMin} min focus (no break)`
-        : `${parsedRounds} rounds · ${durationMin} min focus + ${parsedBreak} min break · ${formatMinutes(planMinutes)} total`
+        ? `1 round · ${formatDuration(durationSeconds)} focus (no break)`
+        : `${parsedRounds} rounds · ${formatDuration(durationSeconds)} focus + ${formatDuration(parsedBreakSeconds)} break · ${formatDuration(planSeconds)} total`
       : '';
 
-  const selectDuration = (minutes: number) => {
+  const selectDuration = (seconds: number) => {
     setCustomMode(false);
-    setDurationMin(minutes);
+    setDurationSeconds(seconds);
   };
 
   const selectCustom = () => {
     setCustomMode(true);
-    const parsed = parseCustomDuration(customInput);
-    if (parsed !== null) setDurationMin(parsed);
+    const parsed = parseCustomDuration(customMinInput, customSecInput);
+    if (parsed !== null) setDurationSeconds(parsed);
   };
 
-  const changeCustom = (value: string) => {
-    setCustomInput(value);
-    const parsed = parseCustomDuration(value);
-    if (parsed !== null) setDurationMin(parsed);
+  const changeCustomMin = (value: string) => {
+    setCustomMinInput(value);
+    const parsed = parseCustomDuration(value, customSecInput);
+    if (parsed !== null) setDurationSeconds(parsed);
+  };
+
+  const changeCustomSec = (value: string) => {
+    setCustomSecInput(value);
+    const parsed = parseCustomDuration(customMinInput, value);
+    if (parsed !== null) setDurationSeconds(parsed);
   };
 
   const {
@@ -104,8 +111,8 @@ export function FocusView({ onOpenSettings }: Props) {
     startTimer,
     blockingOn,
   } = useFocusSession(selectedSubject, {
-    focusMinutes: durationMin,
-    breakMinutes: activeBreakMinutes,
+    focusSeconds: durationSeconds,
+    breakSeconds: activeBreakSeconds,
     rounds: activeRounds,
   });
 
@@ -149,7 +156,7 @@ export function FocusView({ onOpenSettings }: Props) {
 
   // --- timer display ------------------------------------------------------------
   const phase = session ? focusPhaseAt(session, now) : null;
-  const idleFocusMs = session ? session.durationMinutes * 60_000 : durationMin * 60_000;
+  const idleFocusMs = (session ? session.durationSeconds : durationSeconds) * 1000;
   const phaseTotalMs = phase
     ? Math.max(1, phase.phaseEndsAt - phase.phaseStartedAt)
     : idleFocusMs;
@@ -246,20 +253,24 @@ export function FocusView({ onOpenSettings }: Props) {
           onSelectSubject={setSelectedSubjectId}
           mode={scheduleMode}
           onSelectMode={setScheduleMode}
-          durationMin={durationMin}
+          durationSeconds={durationSeconds}
           onSelectDuration={selectDuration}
           customMode={customMode}
-          customInput={customInput}
+          customMinInput={customMinInput}
+          customSecInput={customSecInput}
           customError={customError}
           onSelectCustom={selectCustom}
-          onChangeCustom={changeCustom}
-          breakInput={breakInput}
+          onChangeCustomMin={changeCustomMin}
+          onChangeCustomSec={changeCustomSec}
+          breakMinInput={breakMinInput}
+          breakSecInput={breakSecInput}
           roundsInput={roundsInput}
           breakError={breakError}
           roundsError={roundsError}
-          onChangeBreak={setBreakInput}
+          onChangeBreakMin={setBreakMinInput}
+          onChangeBreakSec={setBreakSecInput}
           onChangeRounds={setRoundsInput}
-          planTotalMinutes={planMinutes}
+          planTotalSeconds={planSeconds}
           planRounds={activeRounds}
           planSummary={planSummary}
           session={session}

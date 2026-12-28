@@ -187,6 +187,21 @@ describe('sanitizeData (backups and stored data)', () => {
     expect(clean.sessions.map((s) => s.id)).toEqual(['x']);
   });
 
+  it('keeps second-level focus sessions alongside legacy minute-only rows', () => {
+    const clean = sanitizeData({
+      sessions: [
+        { id: 'short', subjectId: 's1', subjectName: 'Maths', minutes: 10 / 60, seconds: 10 },
+        { id: 'old', subjectId: 's1', subjectName: 'Maths', minutes: 25 },
+        { id: 'zero', subjectId: 's1', subjectName: 'Maths', minutes: 0, seconds: 0 },
+      ],
+    });
+    expect(clean.sessions.map((s) => s.id)).toEqual(['short', 'old']);
+    expect(clean.sessions[0].seconds).toBe(10);
+    expect(clean.sessions[0].minutes).toBeCloseTo(1 / 6);
+    expect(clean.sessions[1].seconds).toBe(25 * 60);
+    expect(clean.sessions[1].minutes).toBe(25);
+  });
+
   it('normalizes invalid fields on an otherwise valid item', () => {
     const clean = sanitizeData({
       items: [

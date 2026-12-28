@@ -52,7 +52,10 @@ export interface StudySession {
   id: string;
   subjectId: string;
   subjectName: string;
+  /** Focus minutes; may be fractional for sessions shorter than a minute or with leftover seconds. */
   minutes: number;
+  /** Exact focus duration in seconds (optional for legacy rows; fall back to minutes * 60). */
+  seconds?: number;
   startedAt: string;
   endedAt: string;
 }

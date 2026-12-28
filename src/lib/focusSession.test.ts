@@ -8,13 +8,14 @@ import {
   loadWebFocusSession,
   nextFocusTransitionAt,
   planEndsAt,
-  planTotalMinutes,
+  planTotalSeconds,
   saveWebFocusSession,
   WEB_FOCUS_KEY,
   type FocusSession,
 } from './focusSession';
 
 const MIN = 60_000;
+const SEC = 1000;
 const START = 1_000_000_000;
 
 const SESSION: FocusSession = {
@@ -22,8 +23,8 @@ const SESSION: FocusSession = {
   subjectId: 'sub_1',
   subjectName: 'Maths',
   color: '#2f6b5e',
-  durationMinutes: 25,
-  breakMinutes: 0,
+  durationSeconds: 25 * 60,
+  breakSeconds: 0,
   rounds: 1,
   alarmEnabled: true,
   startedAt: START,
@@ -35,8 +36,8 @@ const PLAN: FocusSession = {
   subjectId: 'sub_1',
   subjectName: 'Maths',
   color: '#2f6b5e',
-  durationMinutes: 45,
-  breakMinutes: 5,
+  durationSeconds: 45 * 60,
+  breakSeconds: 5 * 60,
   rounds: 3,
   alarmEnabled: true,
   startedAt: START,
@@ -65,19 +66,29 @@ describe('isFocusSession', () => {
   });
 
   it('accepts legacy sessions without interval or alarm fields', () => {
-    const { breakMinutes: _b, rounds: _r, alarmEnabled: _a, ...legacy } = SESSION;
+    const { breakSeconds: _b, rounds: _r, alarmEnabled: _a, ...legacy } = SESSION;
     expect(isFocusSession(legacy)).toBe(true);
+    const oldMinutes = {
+      id: 'old',
+      subjectId: 'sub_1',
+      subjectName: 'Maths',
+      color: '#2f6b5e',
+      durationMinutes: 25,
+      startedAt: START,
+      endsAt: START + 25 * MIN,
+    };
+    expect(isFocusSession(oldMinutes)).toBe(true);
   });
 
   it('rejects malformed sessions (including the old paused timer shape)', () => {
     expect(isFocusSession(null)).toBe(false);
     expect(isFocusSession({ ...SESSION, id: 42 })).toBe(false);
-    expect(isFocusSession({ ...SESSION, durationMinutes: 0 })).toBe(false);
+    expect(isFocusSession({ ...SESSION, durationSeconds: 0 })).toBe(false);
     expect(isFocusSession({ ...SESSION, endsAt: SESSION.startedAt - 1 })).toBe(false);
     expect(isFocusSession({ ...PLAN, rounds: 0 })).toBe(false);
     expect(isFocusSession({ ...PLAN, rounds: 100 })).toBe(false);
     expect(isFocusSession({ ...PLAN, rounds: 1.5 })).toBe(false);
-    expect(isFocusSession({ ...PLAN, breakMinutes: -1 })).toBe(false);
+    expect(isFocusSession({ ...PLAN, breakSeconds: -1 })).toBe(false);
     expect(isFocusSession({ ...PLAN, alarmEnabled: 'yes' })).toBe(false);
     expect(isFocusSession({ subjectId: 'x', durationMin: 25, startedAt: 1, pausedAt: 2, pausedTotalMs: 0 })).toBe(false);
   });
@@ -85,11 +96,11 @@ describe('isFocusSession', () => {
 
 describe('interval plan timing', () => {
   it('computes the end after the last focus block (no trailing break)', () => {
-    expect(planEndsAt(START, 45, 5, 3)).toBe(START + 145 * MIN);
-    expect(planTotalMinutes(45, 5, 3)).toBe(145);
+    expect(planEndsAt(START, 45 * 60, 5 * 60, 3)).toBe(START + 145 * MIN);
+    expect(planTotalSeconds(45 * 60, 5 * 60, 3)).toBe(145 * 60);
     // A single round never adds a break after it.
-    expect(planEndsAt(START, 45, 5, 1)).toBe(START + 45 * MIN);
-    expect(planTotalMinutes(45, 5, 1)).toBe(45);
+    expect(planEndsAt(START, 45 * 60, 5 * 60, 1)).toBe(START + 45 * MIN);
+    expect(planTotalSeconds(45 * 60, 5 * 60, 1)).toBe(45 * 60);
   });
 
   it('builds a normalized plan snapshot', () => {
@@ -98,16 +109,48 @@ describe('interval plan timing', () => {
       subjectId: 'sub_1',
       subjectName: 'Maths',
       color: '#2f6b5e',
-      focusMinutes: 45,
-      breakMinutes: 5,
+      focusSeconds: 45 * 60,
+      breakSeconds: 5 * 60,
       rounds: 3,
       alarmEnabled: false,
       startedAt: START,
     });
     expect(plan.endsAt).toBe(START + 145 * MIN);
     expect(plan.rounds).toBe(3);
-    expect(plan.breakMinutes).toBe(5);
+    expect(plan.breakSeconds).toBe(5 * 60);
     expect(plan.alarmEnabled).toBe(false);
+  });
+
+  it('supports second-level plans down to 1 second', () => {
+    const plan = buildFocusSession({
+      id: 'short',
+      subjectId: 'sub_1',
+      subjectName: 'Maths',
+      color: '#2f6b5e',
+      focusSeconds: 10,
+      breakSeconds: 5,
+      rounds: 2,
+      alarmEnabled: true,
+      startedAt: START,
+    });
+    expect(plan.endsAt).toBe(START + 25 * SEC);
+    expect(focusPhaseAt(plan, START + 9 * SEC)).toMatchObject({ phase: 'focus', round: 1, phaseEndsAt: START + 10 * SEC });
+    expect(focusPhaseAt(plan, START + 10 * SEC)).toMatchObject({
+      phase: 'break',
+      round: 1,
+      phaseStartedAt: START + 10 * SEC,
+      phaseEndsAt: START + 15 * SEC,
+    });
+    expect(focusPhaseAt(plan, START + 15 * SEC)).toMatchObject({
+      phase: 'focus',
+      round: 2,
+      phaseEndsAt: START + 25 * SEC,
+    });
+    expect(focusPhaseAt(plan, START + 25 * SEC)).toBeNull();
+    expect(completedFocusBlocks(plan, START + 25 * SEC).map((b) => [b.id, b.startedAt, b.endsAt])).toEqual([
+      ['short:1', START, START + 10 * SEC],
+      ['short:2', START + 15 * SEC, START + 25 * SEC],
+    ]);
   });
 
   it('walks focus and break phases for every round', () => {
@@ -141,8 +184,8 @@ describe('interval plan timing', () => {
     expect(focusPhaseAt(PLAN, START + 145 * MIN)).toBeNull();
   });
 
-  it('treats a single session with configured break minutes as one focus block', () => {
-    const single = { ...SESSION, breakMinutes: 5, endsAt: START + 25 * MIN };
+  it('treats a single session with configured break seconds as one focus block', () => {
+    const single = { ...SESSION, breakSeconds: 5 * 60, endsAt: START + 25 * MIN };
     expect(focusPhaseAt(single, START + 24 * MIN)?.phase).toBe('focus');
     expect(focusPhaseAt(single, START + 25 * MIN)).toBeNull();
   });
@@ -164,8 +207,8 @@ describe('completedFocusBlocks', () => {
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({
       id: 'plan_1:1',
-      durationMinutes: 45,
-      breakMinutes: 0,
+      durationSeconds: 45 * 60,
+      breakSeconds: 0,
       rounds: 1,
       startedAt: START,
       endsAt: START + 45 * MIN,
@@ -213,7 +256,7 @@ describe('web focus session persistence', () => {
     expect(loadWebFocusSession()).toEqual(PLAN);
   });
 
-  it('fills interval defaults for legacy stored sessions', () => {
+  it('fills defaults and converts minutes for legacy stored sessions', () => {
     store.set(
       WEB_FOCUS_KEY,
       JSON.stringify({
@@ -222,13 +265,16 @@ describe('web focus session persistence', () => {
         subjectName: 'Maths',
         color: '#2f6b5e',
         durationMinutes: 25,
+        breakMinutes: 5,
+        rounds: 2,
         startedAt: START,
-        endsAt: START + 25 * MIN,
+        endsAt: START + 55 * MIN,
       }),
     );
     expect(loadWebFocusSession()).toMatchObject({
-      breakMinutes: 0,
-      rounds: 1,
+      durationSeconds: 25 * 60,
+      breakSeconds: 5 * 60,
+      rounds: 2,
       alarmEnabled: true,
     });
   });

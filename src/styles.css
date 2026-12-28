@@ -1016,6 +1016,20 @@ select {
   gap: 10px;
 }
 
+.plan-fields-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.plan-fields-3 .input {
+  padding: 10px 9px;
+}
+
+.plan-fields-3 .field-label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+}
+
 .plan-field {
   min-width: 0;
 }
@@ -2258,6 +2272,20 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.custom-duration .plan-fields {
+  max-width: 280px;
+}
+
+.custom-duration .field-hint,
+.custom-duration .field-error {
+  margin-top: 2px;
+}
+
+.custom-duration .field-label {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
 }
 
 .custom-duration-input {

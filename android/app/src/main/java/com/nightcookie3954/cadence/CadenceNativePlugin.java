@@ -57,8 +57,8 @@ public class CadenceNativePlugin extends Plugin {
         String subjectId = call.getString("subjectId");
         String subjectName = call.getString("subjectName");
         String color = call.getString("color", "#2f6b5e");
-        Integer duration = call.getInt("durationMinutes");
-        Integer breakMinutes = call.getInt("breakMinutes", 0);
+        Integer durationSeconds = call.getInt("durationSeconds");
+        Integer breakSeconds = call.getInt("breakSeconds", 0);
         Integer rounds = call.getInt("rounds", 1);
         Boolean alarmEnabled = call.getBoolean("alarmEnabled", true);
 
@@ -69,12 +69,12 @@ public class CadenceNativePlugin extends Plugin {
             subjectId.isEmpty() ||
             subjectName == null ||
             subjectName.isEmpty() ||
-            duration == null ||
-            duration <= 0 ||
-            duration > 24 * 60 ||
-            breakMinutes == null ||
-            breakMinutes < 0 ||
-            breakMinutes > 24 * 60 ||
+            durationSeconds == null ||
+            durationSeconds < 1 ||
+            durationSeconds > 180 * 60 ||
+            breakSeconds == null ||
+            breakSeconds < 0 ||
+            breakSeconds > 60 * 60 ||
             rounds == null ||
             rounds < 1 ||
             rounds > FocusSessionStore.MAX_ROUNDS ||
@@ -91,8 +91,8 @@ public class CadenceNativePlugin extends Plugin {
             subjectId,
             subjectName,
             color == null ? "#2f6b5e" : color,
-            duration,
-            breakMinutes,
+            durationSeconds,
+            breakSeconds,
             rounds,
             alarmEnabled
         );

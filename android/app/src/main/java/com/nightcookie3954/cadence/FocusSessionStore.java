@@ -64,10 +64,10 @@ final class FocusSessionStore {
         final String subjectId;
         final String subjectName;
         final String color;
-        /** Focus block length in minutes. */
-        final int durationMinutes;
-        /** Break length between focus blocks in minutes. */
-        final int breakMinutes;
+        /** Focus block length in seconds. */
+        final int durationSeconds;
+        /** Break length between focus blocks in seconds. */
+        final int breakSeconds;
         /** Number of focus blocks in the plan. */
         final int rounds;
         /** Alarm setting captured when the plan started. */
@@ -76,17 +76,17 @@ final class FocusSessionStore {
         /** End of the final focus block (never includes a trailing break). */
         final long endsAt;
 
-        /** Single-session plan (legacy shape: no breaks, one round, alarm on). */
+        /** Single-session plan (no breaks, one round, alarm on). */
         Session(
             String id,
             String subjectId,
             String subjectName,
             String color,
-            int durationMinutes,
+            int durationSeconds,
             long startedAt,
             long endsAt
         ) {
-            this(id, subjectId, subjectName, color, durationMinutes, 0, 1, true, startedAt, endsAt);
+            this(id, subjectId, subjectName, color, durationSeconds, 0, 1, true, startedAt, endsAt);
         }
 
         Session(
@@ -94,8 +94,8 @@ final class FocusSessionStore {
             String subjectId,
             String subjectName,
             String color,
-            int durationMinutes,
-            int breakMinutes,
+            int durationSeconds,
+            int breakSeconds,
             int rounds,
             long startedAt,
             long endsAt
@@ -105,8 +105,8 @@ final class FocusSessionStore {
                 subjectId,
                 subjectName,
                 color,
-                durationMinutes,
-                breakMinutes,
+                durationSeconds,
+                breakSeconds,
                 rounds,
                 true,
                 startedAt,
@@ -119,8 +119,8 @@ final class FocusSessionStore {
             String subjectId,
             String subjectName,
             String color,
-            int durationMinutes,
-            int breakMinutes,
+            int durationSeconds,
+            int breakSeconds,
             int rounds,
             boolean alarmEnabled,
             long startedAt,
@@ -130,8 +130,8 @@ final class FocusSessionStore {
             this.subjectId = subjectId;
             this.subjectName = subjectName;
             this.color = color;
-            this.durationMinutes = durationMinutes;
-            this.breakMinutes = Math.max(0, breakMinutes);
+            this.durationSeconds = Math.max(1, durationSeconds);
+            this.breakSeconds = Math.max(0, breakSeconds);
             this.rounds = Math.max(1, rounds);
             this.alarmEnabled = alarmEnabled;
             this.startedAt = startedAt;
@@ -147,19 +147,19 @@ final class FocusSessionStore {
         }
 
         long focusMs() {
-            return durationMinutes * 60_000L;
+            return durationSeconds * 1000L;
         }
 
         long breakMs() {
-            return rounds > 1 ? breakMinutes * 60_000L : 0L;
+            return rounds > 1 ? breakSeconds * 1000L : 0L;
         }
 
         long cycleMs() {
             return focusMs() + breakMs();
         }
 
-        int totalFocusMinutes() {
-            return durationMinutes * rounds;
+        int totalFocusSeconds() {
+            return durationSeconds * rounds;
         }
 
         /** Current phase at `now`: PHASE_FOCUS, PHASE_BREAK or PHASE_DONE. */
@@ -227,7 +227,7 @@ final class FocusSessionStore {
                 long blockEnd = blockStart + focusMs;
                 if (blockEnd > now) break;
                 String blockId = rounds == 1 ? id : id + ":" + (i + 1);
-                out.add(new Session(blockId, subjectId, subjectName, color, durationMinutes, blockStart, blockEnd));
+                out.add(new Session(blockId, subjectId, subjectName, color, durationSeconds, blockStart, blockEnd));
             }
             return out;
         }
@@ -239,8 +239,8 @@ final class FocusSessionStore {
                 out.put("subjectId", subjectId);
                 out.put("subjectName", subjectName);
                 out.put("color", color);
-                out.put("durationMinutes", durationMinutes);
-                out.put("breakMinutes", breakMinutes);
+                out.put("durationSeconds", durationSeconds);
+                out.put("breakSeconds", breakSeconds);
                 out.put("rounds", rounds);
                 out.put("alarmEnabled", alarmEnabled);
                 out.put("startedAt", startedAt);
@@ -259,8 +259,13 @@ final class FocusSessionStore {
                 String subjectId = o.optString("subjectId", "");
                 String subjectName = o.optString("subjectName", "");
                 String color = o.optString("color", "#2f6b5e");
-                int duration = o.optInt("durationMinutes", 0);
-                int breakMinutes = o.optInt("breakMinutes", 0);
+                // v0.6.1+ stores seconds; older records stored whole minutes.
+                int duration = o.has("durationSeconds")
+                    ? o.optInt("durationSeconds", 0)
+                    : o.optInt("durationMinutes", 0) * 60;
+                int breakLength = o.has("breakSeconds")
+                    ? o.optInt("breakSeconds", 0)
+                    : o.optInt("breakMinutes", 0) * 60;
                 int rounds = o.optInt("rounds", 1);
                 boolean alarmEnabled = o.optBoolean("alarmEnabled", true);
                 long startedAt = o.optLong("startedAt", 0L);
@@ -270,7 +275,7 @@ final class FocusSessionStore {
                     subjectId.isEmpty() ||
                     subjectName.isEmpty() ||
                     duration <= 0 ||
-                    breakMinutes < 0 ||
+                    breakLength < 0 ||
                     rounds < 1 ||
                     rounds > MAX_ROUNDS ||
                     startedAt <= 0L ||
@@ -284,7 +289,7 @@ final class FocusSessionStore {
                     subjectName,
                     color,
                     duration,
-                    breakMinutes,
+                    breakLength,
                     rounds,
                     alarmEnabled,
                     startedAt,

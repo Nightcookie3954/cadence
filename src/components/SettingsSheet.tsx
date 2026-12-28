@@ -111,7 +111,7 @@ export function SettingsSheet({ onClose }: Props) {
         <DataPanel onError={onError} onMessage={onMessage} />
 
         <p className="about">
-          <strong>Cadence 0.6.0</strong> · local-only. No account, no server, no tracking. Your items, photos
+          <strong>Cadence 0.6.1</strong> · local-only. No account, no server, no tracking. Your items, photos
           and sessions live on this device — export a backup before switching phones or clearing app data.
           Focus blocking uses code adapted from Unplug by WhatTFF
           (https://github.com/WhatTFF/Unplug), licensed GPL-3.0. Cadence is licensed GPL-3.0.

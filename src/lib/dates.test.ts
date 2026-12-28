@@ -125,9 +125,12 @@ describe('formatting', () => {
 
   it('formats duration and clock values', () => {
     expect(formatMinutes(0)).toBe('0 min');
+    expect(formatMinutes(0.5)).toBe('30 s');
+    expect(formatMinutes(1.5)).toBe('1 min 30 s');
     expect(formatMinutes(45)).toBe('45 min');
     expect(formatMinutes(60)).toBe('1 h');
     expect(formatMinutes(95)).toBe('1 h 35 min');
+    expect(formatMinutes(65.25)).toBe('1 h 5 min 15 s');
     expect(formatClock(1500)).toBe('25:00');
     expect(formatClock(65)).toBe('01:05');
     expect(formatClock(-3)).toBe('00:00');

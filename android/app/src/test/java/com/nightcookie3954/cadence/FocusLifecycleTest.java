@@ -56,7 +56,7 @@ public class FocusLifecycleTest {
             "sub_" + id,
             "Maths",
             "#2f6b5e",
-            25,
+            25 * 60,
             now - 26 * 60_000L,
             now - 60_000L
         );
@@ -90,16 +90,35 @@ public class FocusLifecycleTest {
         boolean alarmEnabled,
         long startedAt
     ) {
-        long focusMs = focusMinutes * 60_000L;
-        long cycleMs = focusMs + breakMinutes * 60_000L;
+        return putIntervalSeconds(
+            id,
+            focusMinutes * 60,
+            breakMinutes * 60,
+            rounds,
+            alarmEnabled,
+            startedAt
+        );
+    }
+
+    /** Writes a multi-round plan with second-level durations and a chosen start time. */
+    private FocusSessionStore.Session putIntervalSeconds(
+        String id,
+        int focusSeconds,
+        int breakSeconds,
+        int rounds,
+        boolean alarmEnabled,
+        long startedAt
+    ) {
+        long focusMs = focusSeconds * 1000L;
+        long cycleMs = focusMs + breakSeconds * 1000L;
         long endsAt = startedAt + (rounds - 1L) * cycleMs + focusMs;
         FocusSessionStore.Session plan = new FocusSessionStore.Session(
             id,
             "sub_" + id,
             "Maths",
             "#2f6b5e",
-            focusMinutes,
-            breakMinutes,
+            focusSeconds,
+            breakSeconds,
             rounds,
             alarmEnabled,
             startedAt,
@@ -150,7 +169,7 @@ public class FocusLifecycleTest {
             "sub_active",
             "History",
             "#b6542f",
-            25
+            25 * 60
         );
         assertNotNull(running);
         assertEquals(Arrays.asList("old_1", "old_2"), pendingIds());
@@ -224,7 +243,7 @@ public class FocusLifecycleTest {
             "sub_s4",
             "Physics",
             "#7c5496",
-            15
+            15 * 60
         );
         assertNotNull(next);
         assertEquals(Arrays.asList("s1", "s2", "s3"), pendingIds());
@@ -260,7 +279,7 @@ public class FocusLifecycleTest {
             "sub_second",
             "English",
             "#3f5f9e",
-            50,
+            50 * 60,
             System.currentTimeMillis() - 51 * 60_000L,
             System.currentTimeMillis() - 60_000L
         );
@@ -271,10 +290,10 @@ public class FocusLifecycleTest {
         assertEquals(2, pending.size());
         assertEquals("first", pending.get(0).id);
         assertEquals("Maths", pending.get(0).subjectName);
-        assertEquals(25, pending.get(0).durationMinutes);
+        assertEquals(25 * 60, pending.get(0).durationSeconds);
         assertEquals("second", pending.get(1).id);
         assertEquals("English", pending.get(1).subjectName);
-        assertEquals(50, pending.get(1).durationMinutes);
+        assertEquals(50 * 60, pending.get(1).durationSeconds);
         assertEquals(second.startedAt, pending.get(1).startedAt);
         assertEquals(second.endsAt, pending.get(1).endsAt);
     }
@@ -287,7 +306,7 @@ public class FocusLifecycleTest {
             "sub",
             "Maths",
             "#2f6b5e",
-            25,
+            25 * 60,
             now - 30 * 60_000L,
             now - 5 * 60_000L
         );
@@ -345,7 +364,7 @@ public class FocusLifecycleTest {
             "sub_running",
             "Physics",
             "#7c5496",
-            25
+            25 * 60
         );
         assertNotNull(running);
 
@@ -363,7 +382,7 @@ public class FocusLifecycleTest {
         assertEquals(running.subjectId, after.subjectId);
         assertEquals(running.subjectName, after.subjectName);
         assertEquals(running.color, after.color);
-        assertEquals(running.durationMinutes, after.durationMinutes);
+        assertEquals(running.durationSeconds, after.durationSeconds);
         assertEquals(running.startedAt, after.startedAt);
         assertEquals(running.endsAt, after.endsAt);
         assertEquals(Arrays.asList("earlier"), pendingIds());
@@ -402,7 +421,7 @@ public class FocusLifecycleTest {
             "sub_q",
             "Maths",
             "#2f6b5e",
-            10
+            10 * 60
         );
         assertNotNull(running);
         drainStartedServices();
@@ -427,7 +446,7 @@ public class FocusLifecycleTest {
             "sub_spoof",
             "Maths",
             "#2f6b5e",
-            10
+            10 * 60
         );
         assertNotNull(running);
         drainStartedServices();
@@ -450,8 +469,8 @@ public class FocusLifecycleTest {
 
         assertEquals(start + 145 * minute, plan.endsAt);
         assertEquals(3, plan.rounds);
-        assertEquals(5, plan.breakMinutes);
-        assertEquals(135, plan.totalFocusMinutes());
+        assertEquals(5 * 60, plan.breakSeconds);
+        assertEquals(135 * 60, plan.totalFocusSeconds());
 
         assertTrue(plan.isFocusAt(start + 10 * minute));
         assertTrue(plan.isBreakAt(start + 45 * minute));
@@ -527,19 +546,19 @@ public class FocusLifecycleTest {
             "sub_interval",
             "Physics",
             "#7c5496",
-            45,
-            5,
+            45 * 60,
+            5 * 60,
             3
         );
         assertNotNull(plan);
-        assertEquals(45, plan.durationMinutes);
-        assertEquals(5, plan.breakMinutes);
+        assertEquals(45 * 60, plan.durationSeconds);
+        assertEquals(5 * 60, plan.breakSeconds);
         assertEquals(3, plan.rounds);
         assertEquals(145 * 60_000L, plan.endsAt - plan.startedAt);
 
         FocusSessionStore.Session stored = FocusSessionStore.readActive(app);
         assertNotNull(stored);
-        assertEquals(5, stored.breakMinutes);
+        assertEquals(5 * 60, stored.breakSeconds);
         assertEquals(3, stored.rounds);
 
         // The alarm wakes at the first focus-block end, not at the plan's final end.
@@ -562,7 +581,7 @@ public class FocusLifecycleTest {
         assertNotNull(after);
         assertEquals(plan.id, after.id);
         assertEquals(plan.endsAt, after.endsAt);
-        assertEquals(5, after.breakMinutes);
+        assertEquals(5 * 60, after.breakSeconds);
         assertEquals(2, after.rounds);
 
         // The alarm is for the end of the current break, not for the plan's final end.
@@ -678,7 +697,7 @@ public class FocusLifecycleTest {
             "sub_off",
             "Maths",
             "#2f6b5e",
-            25,
+            25 * 60,
             0,
             1,
             false
@@ -697,10 +716,95 @@ public class FocusLifecycleTest {
             "sub_on",
             "Maths",
             "#2f6b5e",
-            25
+            25 * 60
         );
         assertNotNull(on);
         assertTrue(on.alarmEnabled);
         assertTrue(FocusSessionStore.Session.fromJson(on.toJson().toString()).alarmEnabled);
+    }
+
+    // --- 5. second-level plans (v0.6.1) ---------------------------------------------
+
+    @Test
+    public void secondLevelPlanLogsShortBlocksAndFormatsDurations() {
+        long now = System.currentTimeMillis();
+        // Focus 10 s, break 5 s, 2 rounds = 25 s; started 26 s ago → finished.
+        putIntervalSeconds("second_done", 10, 5, 2, true, now - 26_000L);
+
+        assertTrue(FocusSessionManager.completeIfDue(app));
+        assertNull(FocusSessionStore.readActive(app));
+        assertEquals(Arrays.asList("second_done:1", "second_done:2"), pendingIds());
+        List<FocusSessionStore.Session> pending = FocusSessionStore.readPendingList(app);
+        assertEquals(10, pending.get(0).durationSeconds);
+        assertEquals(10, pending.get(1).durationSeconds);
+        assertEquals(pending.get(0).startedAt + 10_000L, pending.get(0).endsAt);
+        assertEquals(pending.get(1).startedAt + 10_000L, pending.get(1).endsAt);
+
+        Notification latest = notifications().getAllNotifications().get(
+            notifications().getAllNotifications().size() - 1
+        );
+        assertEquals("Finished — well done!", String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertTrue(
+            String.valueOf(latest.extras.getCharSequence(Notification.EXTRA_TEXT))
+                .contains("20 s (2 × 10 s) of Maths logged")
+        );
+        assertEquals("10 s", FocusSessionManager.formatDuration(10));
+        assertEquals("1 min 30 s", FocusSessionManager.formatDuration(90));
+        assertEquals("1 h 5 min 10 s", FocusSessionManager.formatDuration(3910));
+    }
+
+    @Test
+    public void secondLevelBreakAndStudyAlertsUseSeconds() {
+        long now = System.currentTimeMillis();
+        // Focus 10 s, break 5 s, 2 rounds; started 10 s ago → just entered break 1.
+        putIntervalSeconds("second_break", 10, 5, 2, true, now - 10_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+
+        Notification breakAlert = notifications().getAllNotifications().get(0);
+        assertEquals("Break time", String.valueOf(breakAlert.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertTrue(
+            String.valueOf(breakAlert.extras.getCharSequence(Notification.EXTRA_TEXT)).contains("Break for 5 s")
+        );
+        Notification ongoing = FocusSessionManager.buildOngoingNotification(
+            app,
+            FocusSessionStore.readActive(app)
+        );
+        assertTrue(
+            String.valueOf(ongoing.extras.getCharSequence(Notification.EXTRA_TEXT))
+                .matches("00:0[0-5] left · apps unlocked · study resumes \\d{2}:\\d{2}")
+        );
+
+        // Started 15 s ago → break just ended and round 2 is starting.
+        putIntervalSeconds("second_study", 10, 5, 2, true, System.currentTimeMillis() - 15_000L);
+        FocusSessionManager.announcePhaseIfDue(app);
+        List<Notification> posted = notifications().getAllNotifications();
+        Notification studyAlert = posted.get(posted.size() - 1);
+        assertEquals("Study time", String.valueOf(studyAlert.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        assertTrue(
+            String.valueOf(studyAlert.extras.getCharSequence(Notification.EXTRA_TEXT)).contains("Round 2 of 2")
+        );
+    }
+
+    @Test
+    public void legacyMinutesJsonStillLoadsAsSeconds() {
+        long start = System.currentTimeMillis() - 60_000L;
+        long end = start + 145 * 60_000L;
+        String legacyJson =
+            "{\"id\":\"legacy_min\",\"subjectId\":\"sub_legacy\",\"subjectName\":\"Maths\"," +
+            "\"color\":\"#2f6b5e\",\"durationMinutes\":45,\"breakMinutes\":5,\"rounds\":3," +
+            "\"alarmEnabled\":false,\"startedAt\":" + start + ",\"endsAt\":" + end + "}";
+        app
+            .getSharedPreferences("cadence_focus", Context.MODE_PRIVATE)
+            .edit()
+            .putString("active_session", legacyJson)
+            .commit();
+
+        FocusSessionStore.Session migrated = FocusSessionStore.readActive(app);
+        assertNotNull(migrated);
+        assertEquals(45 * 60, migrated.durationSeconds);
+        assertEquals(5 * 60, migrated.breakSeconds);
+        assertEquals(3, migrated.rounds);
+        assertFalse(migrated.alarmEnabled);
+        assertEquals(end, migrated.endsAt);
     }
 }

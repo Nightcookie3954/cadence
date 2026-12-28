@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Subject } from '../types';
 import { useApp } from '../store/AppStore';
 import { newId } from '../lib/ids';
-import { formatMinutes } from '../lib/dates';
 import {
   buildFocusSession,
   clearWebFocusSession,
@@ -14,7 +13,7 @@ import {
   toStudySession,
   type FocusSession,
 } from '../lib/focusSession';
-import { formatTimeOfDay } from '../lib/focusDuration';
+import { formatDuration, formatTimeOfDay } from '../lib/focusDuration';
 import {
   CadenceNative,
   FOCUS_RESET_EVENT,
@@ -25,8 +24,8 @@ import {
 import { requestNativeNotificationPermission } from '../lib/nativeReminders';
 
 export interface FocusPlanInput {
-  focusMinutes: number;
-  breakMinutes: number;
+  focusSeconds: number;
+  breakSeconds: number;
   rounds: number;
 }
 
@@ -83,18 +82,18 @@ function phaseKey(session: FocusSession, now: number): string | null {
 }
 
 function finishNotice(session: FocusSession): FocusNotice {
-  const totalMinutes = session.durationMinutes * session.rounds;
+  const totalSeconds = session.durationSeconds * session.rounds;
   if (session.rounds === 1) {
     return {
       tone: 'done',
-      title: `${session.durationMinutes} min of ${session.subjectName} logged`,
+      title: `${formatDuration(session.durationSeconds)} of ${session.subjectName} logged`,
       subtitle: 'Session complete — nicely done.',
     };
   }
   return {
     tone: 'done',
-    title: `${formatMinutes(totalMinutes)} of ${session.subjectName} logged`,
-    subtitle: `Focus plan complete — ${session.rounds} × ${session.durationMinutes} min. Nicely done.`,
+    title: `${formatDuration(totalSeconds)} of ${session.subjectName} logged`,
+    subtitle: `Focus plan complete — ${session.rounds} × ${formatDuration(session.durationSeconds)}. Nicely done.`,
   };
 }
 
@@ -103,7 +102,7 @@ function breakNotice(session: FocusSession, now: number): FocusNotice {
   const resumesAt = formatTimeOfDay(info?.phaseEndsAt ?? now);
   return {
     tone: 'break',
-    title: `Break time · ${session.breakMinutes} min`,
+    title: `Break time · ${formatDuration(session.breakSeconds)}`,
     subtitle: `Round ${info?.round ?? 1} of ${session.rounds} done — apps are unlocked. Focus resumes at ${resumesAt}.`,
   };
 }
@@ -318,8 +317,8 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
     setStarting(true);
     setStartError(null);
     const id = newId('focus');
-    const focusMinutes = Math.max(1, Math.round(plan.focusMinutes));
-    const breakMinutes = Math.max(0, Math.round(plan.breakMinutes));
+    const focusSeconds = Math.max(1, Math.round(plan.focusSeconds));
+    const breakSeconds = Math.max(0, Math.round(plan.breakSeconds));
     const rounds = Math.min(MAX_PLAN_ROUNDS, Math.max(1, Math.round(plan.rounds)));
     try {
       if (isNative) {
@@ -333,8 +332,8 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           color: selectedSubject.color,
-          durationMinutes: focusMinutes,
-          breakMinutes,
+          durationSeconds: focusSeconds,
+          breakSeconds,
           rounds,
           alarmEnabled,
         });
@@ -357,8 +356,8 @@ export function useFocusSession(selectedSubject: Subject | null, plan: FocusPlan
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           color: selectedSubject.color,
-          focusMinutes,
-          breakMinutes,
+          focusSeconds,
+          breakSeconds,
           rounds,
           alarmEnabled,
           startedAt: t0,
